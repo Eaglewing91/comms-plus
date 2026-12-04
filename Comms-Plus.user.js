@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.10.2
+// @version      0.10.3
 // @description  emoji.gg emotes, ready-made blocks and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -263,10 +263,6 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
       fields: [['b1', 'Badge 1', 'text', 'Recruiting'], ['k1', 'Colour 1', 'color', '#5b2a86'], ['b2', 'Badge 2', 'text', 'Ranked War'], ['k2', 'Colour 2', 'color', '#b8326b'], ['b3', 'Badge 3', 'text', ''], ['k3', 'Colour 3', 'color', '#16a34a'], ['b4', 'Badge 4', 'text', ''], ['k4', 'Colour 4', 'color', '#b45309'], ['tx', 'Text colour', 'color', '#ffffff']],
       presets: [],
       make: (v) => `<p>${[1, 2, 3, 4].filter((i) => v['b' + i]).map((i) => `<span style="display:inline-block;padding:2px 10px;border-radius:12px;background:${HEX(v['k' + i], '#5b2a86')};color:${HEX(v.tx, '#ffffff')};font-size:12px;">${T(v['b' + i])}</span>`).join(' ')}</p>` },
-    { name: 'Progress bar',
-      fields: [['pct', 'Filled %', 'range', '65'], ['label', 'Label', 'text', ''], ['c1', 'Bar start', 'color', '#6bdc8a'], ['c2', 'Bar end', 'color', '#5fd4e0'], ['tr', 'Track', 'color', '#2b3452'], ['lc', 'Label colour', 'color', '#d8dde8']],
-      presets: [['Green', { c1: '#6bdc8a', c2: '#5fd4e0' }], ['Red', { c1: '#991b1b', c2: '#f97316' }], ['Gold', { c1: '#b8860b', c2: '#ffd700' }], ['Purple', { c1: '#5b2a86', c2: '#b8326b' }]],
-      make: (v) => { const n = Math.max(0, Math.min(100, Math.round(+v.pct || 0))); return `${v.label ? `<div style="color:${HEX(v.lc, '#d8dde8')};font-size:12px;">${T(v.label)} · ${n}%</div>` : ''}<div style="background:${HEX(v.tr, '#2b3452')};border-radius:8px;overflow:hidden;height:14px;"><div style="background:linear-gradient(90deg, ${HEX(v.c1, '#6bdc8a')}, ${HEX(v.c2, '#5fd4e0')});width:${n}%;height:14px;">&nbsp;</div></div>`; } },
     { name: 'Side-by-side boxes',
       fields: [['n', 'Boxes', 'select', '2', [['2', 'Two'], ['3', 'Three']]], ['t1', 'Box 1', 'text', 'Left'], ['t2', 'Box 2', 'text', 'Right'], ['t3', 'Box 3', 'text', 'Third'], ['bg', 'Box colour', 'color', '#222a40'], ['tx', 'Text colour', 'color', '#d8dde8']],
       presets: [],
@@ -348,7 +344,6 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
       cur = i; const B = BLOCKS[i]; pick.classList.add('wide');
       vals = {}; for (const f of B.fields) vals[f[0]] = f[3]; Object.assign(vals, blkSaved[B.name] || {});
       const ctl = ([k, , type, , opts]) => type === 'select' ? `<select data-k="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}"${vals[k] === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
-        : type === 'range' ? `<input type="range" min="0" max="100" data-k="${k}" value="${esc(vals[k])}">`
         : type === 'color' ? `<span class="cp-col"><i style="background:${HEX(vals[k], '#000000')}"></i><input type="text" data-k="${k}" data-col="1" value="${esc(vals[k])}" maxlength="7" spellcheck="false"></span>`
         : `<input type="text" data-k="${k}" value="${esc(vals[k])}" maxlength="300">`;
       pick.innerHTML = `<div class="cp-form"><div class="cp-head"><button type="button" data-back="1" aria-label="Back">‹</button><b>${esc(B.name)}</b></div>`
