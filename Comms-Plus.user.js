@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.13.2
+// @version      0.13.3
 // @description  emoji.gg emotes, ready-made blocks, templates and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -76,6 +76,7 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     .cp-sub button{flex:none;padding:2px 8px;border:1px solid #3f3f46;border-radius:10px;background:none;color:#a1a1aa;font:11px Arial,Helvetica,sans-serif;cursor:pointer}
     .cp-sub button.on{background:#7f1d1d;border-color:#7f1d1d;color:#fff}
     .cp-none{grid-column:1/-1;color:#a1a1aa;text-align:center;padding:20px 0}
+    .cp-hint{font-size:11px;color:#71717a}.cp-pick .cp-retry{margin-top:8px;padding:5px 14px;border:1px solid #7f1d1d;border-radius:8px;background:#7f1d1d;color:#fff;font:700 12px Arial,Helvetica,sans-serif;cursor:pointer}
     .cp-blk{height:auto;max-height:min(560px,calc(100vh - 16px));padding:6px}
     .cp-blk .cp-list{overflow-y:auto;max-height:inherit;display:flex;flex-direction:column;gap:3px}
     .cp-blk button{padding:7px 10px;border:0;border-radius:6px;background:none;color:#f4f4f5;font:13px Arial,Helvetica,sans-serif;text-align:left;cursor:pointer}
@@ -156,20 +157,30 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     const c = GM_getValue('gg', null);
     if (c && Date.now() - c.at < GG_DAY && c.txt) { GG = ggParse(c.txt); return; }
     ggState = 'loading';
-    GM_xmlhttpRequest({
-      method: 'GET', url: GG_API, timeout: 20000,
-      onload: (r) => {
-        try {
-          const txt = JSON.parse(r.responseText)
-            .filter((e) => String(e.category) !== '9' && /^https:\/\/[^\s"'<>]+\.(png|gif|webp|jpe?g)$/i.test(e.image || ''))
-            .map((e) => [e.image.startsWith(GG_IMG) ? e.image.slice(GG_IMG.length) : e.image, e.category, String(e.title || e.slug || '').replace(/[\t\n]/g, ' ')].join('\t')).join('\n');
-          GM_setValue('gg', { at: Date.now(), txt }); GG = ggParse(txt); ggState = '';
-        } catch (x) { ggState = 'error'; }
-        draw();
-      },
-      onerror: () => { ggState = 'error'; draw(); }, ontimeout: () => { ggState = 'error'; draw(); },
-    });
+    const done = (body) => {
+      try {
+        const txt = JSON.parse(body)
+          .filter((e) => String(e.category) !== '9' && /^https:\/\/[^\s"'<>]+\.(png|gif|webp|jpe?g)$/i.test(e.image || ''))
+          .map((e) => [e.image.startsWith(GG_IMG) ? e.image.slice(GG_IMG.length) : e.image, e.category, String(e.title || e.slug || '').replace(/[\t\n]/g, ' ')].join('\t')).join('\n');
+        if (!txt) throw new Error('empty');
+        GM_setValue('gg', { at: Date.now(), txt }); GG = ggParse(txt); ggState = '';
+      } catch (x) { return fail(); }
+      draw();
+    };
+    // If emoji.gg can't be reached, an older copy of the list is used rather than nothing.
+    const fail = () => { if (c && c.txt) { GG = ggParse(c.txt); ggState = ''; } else ggState = 'error'; draw(); };
+    // Plain fetch as a second try (emoji.gg allows it), e.g. when the script manager blocks or lacks its own request.
+    const viaFetch = () => fetch(GG_API).then((r) => (r.ok ? r.text() : Promise.reject())).then(done, fail);
+    if (typeof GM_xmlhttpRequest !== 'function') { viaFetch(); return; }
+    try {
+      GM_xmlhttpRequest({
+        method: 'GET', url: GG_API, timeout: 20000,
+        onload: (r) => (r.status >= 200 && r.status < 300 ? done(r.responseText) : viaFetch()),
+        onerror: viaFetch, ontimeout: viaFetch,
+      });
+    } catch (x) { viaFetch(); }
   }
+
 
   let pick = null, target = null, tab = 'recent', query = '';
   // Where your caret was in the post, so an emoji goes there even after you typed in the picker's search box.
@@ -197,6 +208,7 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     pick.addEventListener('mousedown', (e) => { if (!e.target.closest('input')) e.preventDefault(); });
     pick.addEventListener('click', (e) => {
       const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; query = ''; pick.querySelector('input').value = ''; if (tab === 'gg') loadGG(); draw(); return; }
+      if (e.target.closest('[data-retry]')) { ggState = ''; loadGG(); draw(); return; }
       const sc = e.target.closest('[data-gc]'); if (sc) { ggCat = sc.dataset.gc; draw(); return; }
       const b = e.target.closest('[data-e]'); if (!b) return;
       insert(b.dataset.e === 'g' ? { gg: b.dataset.src, ch: b.title } : { ch: b.dataset.v });
@@ -217,7 +229,7 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     if (query) { const m = (o) => o.kw.includes(query); list = ed ? (GG ? GG.filter(m).slice(0, 300) : []) : ALL.filter(m).slice(0, 160); }
     else if (tab === 'recent') list = recent.filter((r) => r.ch).map((r) => ALL.find((a) => a.ch === r.ch) || { ch: r.ch, kw: '' });
     else if (tab === 'gg' && ggCat === 'recent') list = recent.filter((r) => r.gg).map((r) => ({ gg: r.gg, ch: r.t || '', kw: r.t || '' }));
-    else if (tab === 'gg') { list = GG ? (ggCat === 'all' ? GG : GG.filter((o) => o.c === ggCat)) : []; if (!GG) empty = ggState === 'error' ? 'Couldn\'t reach emoji.gg' : 'Loading emoji.ggâ€¦'; }
+    else if (tab === 'gg') { list = GG ? (ggCat === 'all' ? GG : GG.filter((o) => o.c === ggCat)) : []; if (!GG) empty = ggState === 'error' ? 'Couldn\'t reach emoji.gg.<br><span class="cp-hint">If Tampermonkey asked about emoji.gg, choose Always allow.</span><br><button type="button" class="cp-retry" data-retry="1">Try again</button>' : 'Loading emoji.ggâ€¦'; }
     else list = BYCAT[tab] || [];
     const grid = pick.querySelector('.cp-grid');
     grid.innerHTML = list.length ? list.map(cell).join('') : `<div class="cp-none">${empty}</div>`;
