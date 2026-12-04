@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.10.1
+// @version      0.10.2
 // @description  emoji.gg emotes, ready-made blocks and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -253,7 +253,7 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     { name: 'Gradient banner',
       fields: [['title', 'Title', 'text', 'YOUR TITLE'], ['sub', 'Subtitle', 'text', 'subtitle'], ['c1', 'Colour 1', 'color', '#1d2b53'], ['c2', 'Colour 2', 'color', '#5b2a86'], ['c3', 'Colour 3', 'color', '#b8326b'],
         ['dir', 'Direction', 'select', '135deg', [['135deg', 'Diagonal'], ['90deg', 'Left to right'], ['180deg', 'Top to bottom']]], ['tc', 'Title colour', 'color', '#ffffff'], ['sc', 'Subtitle colour', 'color', '#ffd98a']],
-      presets: [['39th', { c1: '#2a0606', c2: '#991b1b', c3: '#f97316' }], ['Sunset', { c1: '#1d2b53', c2: '#5b2a86', c3: '#b8326b' }], ['Ocean', { c1: '#0f2027', c2: '#203a43', c3: '#2c5364' }], ['Toxic', { c1: '#0b3d0b', c2: '#16a34a', c3: '#a3e635' }], ['Gold', { c1: '#3a2a05', c2: '#b8860b', c3: '#ffd700' }]],
+      presets: [['Sunset', { c1: '#1d2b53', c2: '#5b2a86', c3: '#b8326b' }], ['Ocean', { c1: '#0f2027', c2: '#203a43', c3: '#2c5364' }], ['Toxic', { c1: '#0b3d0b', c2: '#16a34a', c3: '#a3e635' }], ['Gold', { c1: '#3a2a05', c2: '#b8860b', c3: '#ffd700' }]],
       make: (v) => `<div style="background:linear-gradient(${['135deg', '90deg', '180deg'].includes(v.dir) ? v.dir : '135deg'}, ${HEX(v.c1, '#1d2b53')}, ${HEX(v.c2, '#5b2a86')}, ${HEX(v.c3, '#b8326b')});border-radius:10px;padding:18px;text-align:center;"><div style="font-size:22px;font-weight:bold;color:${HEX(v.tc, '#ffffff')};letter-spacing:2px;">${T(v.title)}</div>${v.sub ? `<span style="color:${HEX(v.sc, '#ffd98a')};">${T(v.sub)}</span>` : ''}</div>` },
     { name: 'Callout box',
       fields: [['label', 'Label', 'text', 'TIP:'], ['msg', 'Message', 'text', 'Your message here.'], ['ac', 'Accent', 'color', '#6bdc8a'], ['bg', 'Background', 'color', '#1d2a1f'], ['tx', 'Text colour', 'color', '#d8f5df']],
