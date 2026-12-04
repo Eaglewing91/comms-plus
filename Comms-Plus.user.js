@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.8.0
-// @description  emoji.gg emotes for the Torn forum and mail, and an emoji picker for every chat.
+// @version      0.9.0
+// @description  emoji.gg emotes, ready-made blocks and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @author       Eaglewing [571041]
@@ -11,6 +11,7 @@
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
 // @connect      emoji.gg
 // ==/UserScript==
 
@@ -27,6 +28,8 @@
  * - No Torn API calls and no requests to Torn. Reads only the page you are viewing.
  * - Emoji: a press puts one emoji into the post, mail or chat box you are writing, like typing it. You post or
  *   send yourself. Nothing is ever submitted by the script.
+ * - Blocks and Check: a press puts one styled block into the post, or checks / tidies the post's own HTML in the
+ *   editor. Only the editor you are writing in changes; nothing is sent.
  * - Outside sites (flag for review):
  *   - emoji.gg: when you open its tab, the script fetches emoji.gg's public emote list (https://emoji.gg/api/, no
  *     key, nothing sent) at most once a day. The emote pictures load from emoji.gg's own image server, and a
@@ -34,6 +37,7 @@
  *
  * Credits
  * - Emoji names and search words: gemoji by GitHub (MIT).
+ * - Block designs and Torn's HTML rules: "The Torn HTML Handbook" forum guide by zachwozn.
  * - Emotes: emoji.gg and the people who made and submitted them. They stay on emoji.gg; the script only links to them.
  */
 
@@ -69,7 +73,15 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     .cp-sub[hidden]{display:none}
     .cp-sub button{flex:none;padding:2px 8px;border:1px solid #3f3f46;border-radius:10px;background:none;color:#a1a1aa;font:11px Arial,Helvetica,sans-serif;cursor:pointer}
     .cp-sub button.on{background:#7f1d1d;border-color:#7f1d1d;color:#fff}
-    .cp-none{grid-column:1/-1;color:#a1a1aa;text-align:center;padding:20px 0}`;
+    .cp-none{grid-column:1/-1;color:#a1a1aa;text-align:center;padding:20px 0}
+    .cp-blk{height:auto;max-height:380px;padding:6px}
+    .cp-blk .cp-list{overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+    .cp-blk button{padding:7px 10px;border:0;border-radius:6px;background:none;color:#f4f4f5;font:13px Arial,Helvetica,sans-serif;text-align:left;cursor:pointer}
+    .cp-blk button:hover{background:#27272a}
+    .cp-blk .cp-chk{margin-top:4px;border-top:1px solid #27272a;border-radius:0 0 6px 6px;color:#fca5a5;font-weight:700}
+    .cp-blk .cp-fix{background:#7f1d1d;color:#fff;text-align:center;font-weight:700;margin-top:4px}
+    .cp-blk .cp-msg{padding:6px 10px;color:#d4d4d8;font-size:12px;line-height:1.4}
+    .cp-blk .cp-msg b{color:#fca5a5}`;
   (document.head || document.documentElement).appendChild(style);
 
   /* ============ Chat: an emoji button in every chat window ============ */
@@ -214,6 +226,91 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     }
     remember(o);
   }
+  /* ============ Blocks and Check (forum and mail editors) ============ */
+  // Ready-made blocks that use only the HTML Torn keeps (from zachwozn's Torn HTML Handbook).
+  const BLOCKS = [
+    ['Callout box', '<div style="background:#1d2a1f;border:1px solid #6bdc8a;border-radius:8px;padding:10px 14px;color:#d8f5df;"><span style="font-weight:bold;color:#6bdc8a;">TIP:</span> Your message here.</div><p>&nbsp;</p>'],
+    ['Gradient banner', '<div style="background:linear-gradient(135deg, #1d2b53, #5b2a86, #b8326b);border-radius:10px;padding:18px;text-align:center;"><div style="font-size:22px;font-weight:bold;color:#ffffff;letter-spacing:2px;">YOUR TITLE</div><span style="color:#ffd98a;">subtitle</span></div><p>&nbsp;</p>'],
+    ['Badges', '<p><span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#5b2a86;color:#ffffff;font-size:12px;">Badge</span> <span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#b8326b;color:#ffffff;font-size:12px;">Badge</span></p>'],
+    ['Side-by-side boxes', '<div style="display:flex;gap:10px;justify-content:center;align-items:center;"><div style="background:#222a40;border-radius:8px;padding:10px;width:50%;">Left</div><div style="background:#222a40;border-radius:8px;padding:10px;width:50%;">Right</div></div><p>&nbsp;</p>'],
+    ['Spoiler', '<details><summary><span style="color:#ffd98a;font-weight:bold;">Click to reveal</span></summary><p>Hidden content goes here.</p></details><p>&nbsp;</p>'],
+    ['Progress bar', '<div style="background:#2b3452;border-radius:8px;overflow:hidden;height:14px;"><div style="background:linear-gradient(90deg, #6bdc8a, #5fd4e0);width:65%;height:14px;">&nbsp;</div></div><p>&nbsp;</p>'],
+  ];
+  function putHTML(ed, html) {
+    if (!ed || !ed.isConnected) return;
+    ed.focus();
+    const sel = window.getSelection();
+    let r = caret && caret.ed === ed && ed.contains(caret.range.startContainer) ? caret.range : null;
+    if (!r) { r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); }
+    sel.removeAllRanges(); sel.addRange(r);
+    document.execCommand('insertHTML', false, html);
+  }
+
+  // Blocks go in whole, after the paragraph you are in (typing them into a line would break them up).
+  function putBlock(ed, html) {
+    if (!ed || !ed.isConnected) return;
+    const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window, tm = W.tinymce, inst = tm && tm.get && ed.id ? tm.get(ed.id) : null;
+    if (inst && inst.insertContent) { putHTML(ed, ''); inst.insertContent(html); return; }
+    let n = caret && caret.ed === ed && ed.contains(caret.range.startContainer) ? caret.range.startContainer : null;
+    while (n && n.parentNode !== ed) n = n.parentNode;
+    const frag = document.createRange().createContextualFragment(html);
+    if (n) n.after(frag); else ed.append(frag);
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // What Torn's filter removes or blocks (from the handbook). Each problem: what, why, and a fix if there is one.
+  const DROP = ['position', 'top', 'left', 'right', 'bottom', 'z-index', 'transform', 'transition', 'animation', 'filter', 'box-shadow', 'text-shadow', 'clip-path', 'pointer-events', 'cursor', 'direction', 'word-break', 'overflow-wrap', 'text-overflow', 'overflow-x', 'overflow-y', 'box-sizing', 'columns', 'grid-template-columns', 'flex-direction', 'flex', 'align-self'];
+  const NOSTYLE = 'strong,em,i,u,s,del,sub,sup,code,pre,details,summary,hr,b';
+  const EMOJI = /\p{Extended_Pictographic}/u;
+  const hex = (c) => { const m = c.match(/\d+(\.\d+)?/g) || [0, 0, 0]; return '#' + m.slice(0, 3).map((n) => Math.round(+n).toString(16).padStart(2, '0')).join(''); };
+  function hslToHex(v) { const t = document.createElement('i'); t.style.color = v; document.body.appendChild(t); const c = getComputedStyle(t).color; t.remove(); return hex(c); }
+  const decl = (el) => (el.getAttribute('style') || '').split(';').map((d) => d.trim()).filter(Boolean);
+  function checkPost(ed) {
+    const P = [], add = (what, why, fix) => P.push({ what, why, fix });
+    ed.querySelectorAll('embed').forEach((x) => add('embed tag', 'Torn blocks the whole save', () => x.remove()));
+    ed.querySelectorAll('[style]').forEach((el) => {
+      const d = decl(el), prop = (x) => x.split(':')[0].trim().toLowerCase();
+      const bad = d.filter((x) => DROP.includes(prop(x)) || prop(x).startsWith('--'));
+      if (bad.length) add(bad.map(prop).join(', '), 'removed by Torn', () => el.setAttribute('style', decl(el).filter((x) => !bad.includes(x)).join(';')));
+      if (d.some((x) => /hsla?\(/i.test(x))) add('hsl() colour', 'can remove the whole style', () => el.setAttribute('style', decl(el).map((x) => x.replace(/hsla?\([^)]*\)/gi, hslToHex)).join(';')));
+      if (d.some((x) => /!important/i.test(x))) add('!important', 'can remove the whole style', () => el.setAttribute('style', decl(el).map((x) => x.replace(/\s*!important/gi, '')).join(';')));
+      if (d.some((x) => /calc\(/i.test(x))) add('calc()', 'not allowed; use a fixed size', null);
+      if (el.matches(NOSTYLE) && el.closest('[contenteditable]') === ed) add(`style on <${el.tagName.toLowerCase()}>`, "won't stick", () => {
+        const w = document.createElement(/^(PRE|DETAILS|HR)$/.test(el.tagName) ? 'div' : 'span');
+        w.setAttribute('style', el.getAttribute('style')); el.removeAttribute('style'); el.replaceWith(w); w.appendChild(el);
+      });
+    });
+    ed.querySelectorAll('iframe').forEach((x) => { const u = x.getAttribute('src') || ''; if (!/^(https?:)?\/\/(www\.)?(youtube\.com\/embed\/|w\.soundcloud\.com\/player)/i.test(u)) add('iframe', 'only YouTube and SoundCloud players are kept', null); });
+    ed.querySelectorAll('img').forEach((x) => { if (/^data:/i.test(x.getAttribute('src') || '')) add('pasted-in image', 'data: images are removed; upload it instead', null); });
+    ed.querySelectorAll('caption').forEach((x) => add('table caption', 'removed with its text', () => { const r = document.createElement('tr'), c = document.createElement('td'); c.innerHTML = x.innerHTML; r.appendChild(c); const t = x.closest('table'); x.remove(); (t.tBodies[0] || t).prepend(r); }));
+    if (EMOJI.test(ed.textContent || '')) add('emoji characters', 'turn into question marks; use emotes from the 😀 button', null);
+    return P;
+  }
+  function openBlocks(anchor, ed) {
+    closePicker();
+    pick = document.createElement('div'); pick.className = 'cp-pick cp-blk'; pick.setAttribute('role', 'dialog'); pick.setAttribute('aria-label', 'Blocks');
+    const show = () => {
+      pick.innerHTML = `<div class="cp-list">${BLOCKS.map(([n], i) => `<button type="button" data-b="${i}">${esc(n)}</button>`).join('')}<button type="button" class="cp-chk" data-c="1">Check post</button></div>`;
+    };
+    const report = () => {
+      const P = checkPost(ed), fixable = P.filter((x) => x.fix).length;
+      pick.innerHTML = `<div class="cp-list">${P.length ? P.map((x) => `<div class="cp-msg"><b>${esc(x.what)}</b>: ${esc(x.why)}</div>`).join('') : '<div class="cp-msg">All good. Nothing Torn will remove.</div>'}${fixable ? `<button type="button" class="cp-fix" data-f="1">Fix ${fixable}</button>` : ''}<button type="button" data-back="1">Back</button></div>`;
+    };
+    show();
+    document.body.appendChild(pick);
+    const r = anchor.getBoundingClientRect(), w = pick.offsetWidth, h = pick.offsetHeight;
+    pick.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+    pick.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.min(window.innerHeight - h - 8, r.bottom + 6)) + 'px';
+    pick.addEventListener('mousedown', (e) => e.preventDefault());
+    pick.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.b) { putBlock(ed, BLOCKS[+b.dataset.b][1]); closePicker(); }
+      else if (b.dataset.c) report();
+      else if (b.dataset.f) { checkPost(ed).forEach((x) => x.fix && x.fix()); ed.dispatchEvent(new Event('input', { bubbles: true })); report(); }
+      else if (b.dataset.back) show();
+    });
+  }
+
   document.addEventListener('mousedown', (e) => { if (pick && !e.target.closest('.cp-pick, .cp-tool, .fcr-emo')) closePicker(); }, true);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pick) closePicker(); });
 
@@ -225,8 +322,11 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
       const own = tb.querySelector('button[aria-label="Open Emoji dialog"]');
       const b = document.createElement('button'); b.type = 'button'; b.className = (own ? own.className.replace(/\bactive\S*/g, '') : '') + ' cp-tool'; b.title = 'More emoji'; b.setAttribute('aria-label', 'More emoji'); b.textContent = '😀';
       b.addEventListener('mousedown', (e) => e.preventDefault());
-      b.addEventListener('click', () => openPicker(b, { kind: 'editor', el: ed }));
-      if (own) own.after(b); else tb.appendChild(b);
+      b.addEventListener('click', () => { if (pick && pick.classList.contains('cp-blk')) closePicker(); openPicker(b, { kind: 'editor', el: ed }); });
+      const k = document.createElement('button'); k.type = 'button'; k.className = b.className.replace('cp-tool', 'cp-tool cp-blocks'); k.title = 'Blocks and check'; k.setAttribute('aria-label', 'Blocks and check'); k.textContent = '🧱';
+      k.addEventListener('mousedown', (e) => e.preventDefault());
+      k.addEventListener('click', () => { if (pick && pick.classList.contains('cp-blk')) closePicker(); else openBlocks(k, ed); });
+      if (own) own.after(b, k); else tb.append(b, k);
     }
   }
 
