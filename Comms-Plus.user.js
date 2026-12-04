@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.6.0
+// @version      0.7.0
 // @description  Bust and Revive request buttons in every chat, and emoji.gg emotes for the forum and mail, and an emoji picker for chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -27,7 +27,8 @@
  *
  * Compliance notes
  * - No Torn API calls and no requests to Torn. Reads only the page you are viewing.
- * - Bust / Revive: one real press writes one request (with a link to your profile) into that chat's box.
+ * - Bust / Revive: one real press writes one request into that chat's box, with Torn's own bust or revive link
+ *   for you. The script never opens these links; a faction mate clicking one does a single action themselves.
  *   You press Send. Optional, off by default (Tampermonkey menu): "One press also sends" clicks Torn's own send
  *   button once. 60-second cooldown per request in each chat. Scripted clicks are ignored.
  * - Emoji: a press puts one emoji into the post, mail or chat box you are writing, like typing it. You post or
@@ -103,7 +104,9 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     const now = Date.now(), b = e.target.closest('.fcr-btn'), win = (ta.closest('[id]') || {}).id || 'chat', k = kind + ':' + win;   // cooldown is per chat
     if (now - (last[k] || 0) < COOLDOWN_MS) { const was = b.textContent; b.textContent = 'Wait'; setTimeout(() => { b.textContent = was; }, 1200); return; }
     const id = myId();
-    setArea(c.ta, (kind === 'bust' ? 'Bust please:' : 'Revive please:') + (id ? ` https://www.torn.com/profiles.php?XID=${id}` : ''));
+    // The link goes straight to Torn's own bust / revive for you; whoever clicks it does that one action themselves.
+    const link = !id ? '' : kind === 'bust' ? ` https://www.torn.com/jailview.php?XID=${id}&action=rescue&step=breakout` : ` https://www.torn.com/revive.php?action=revive&ID=${id}&text_response=1`;
+    setArea(c.ta, (kind === 'bust' ? 'Bust please:' : 'Revive please:') + link);
     c.ta.focus();
     last[k] = now; for (const x in last) if (now - last[x] > COOLDOWN_MS) delete last[x]; GM_setValue('last', last);
     if (S.send) setTimeout(() => { const x = boxOf(c.ta); if (x.send && !x.send.disabled) x.send.click(); }, 60);   // one press = one message, in this chat
