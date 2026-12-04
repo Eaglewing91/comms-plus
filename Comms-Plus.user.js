@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.10.0
+// @version      0.10.1
 // @description  emoji.gg emotes, ready-made blocks and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -91,7 +91,13 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     .cp-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
     .cp-fields label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#a1a1aa}
     .cp-fields input[type=text],.cp-fields select{margin:0;padding:5px 7px;border:1px solid #3f3f46;border-radius:6px;background:#0f0f11;color:#f4f4f5;font:12px Arial,Helvetica,sans-serif}
-    .cp-fields input[type=color]{width:100%;height:28px;padding:0 2px;border:1px solid #3f3f46;border-radius:6px;background:#0f0f11;cursor:pointer}
+    .cp-col{display:flex;align-items:center;gap:6px;padding:2px 4px 2px 2px;border:1px solid #3f3f46;border-radius:6px;background:#0f0f11}
+    .cp-col.on{border-color:#dc2626;box-shadow:0 0 0 1px #dc2626}
+    .cp-col i{flex:none;width:22px;height:22px;border-radius:4px;border:1px solid #52525b}
+    .cp-fields .cp-col input{border:0;padding:4px 2px;background:none;font-family:Consolas,monospace}
+    .cp-pal{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+    .cp-blk .cp-pal button{height:22px;padding:0;border:1px solid #3f3f46;border-radius:4px}
+    .cp-blk .cp-pal button:hover{outline:2px solid #fff}
     .cp-fields input,.cp-fields select{margin:0;box-sizing:border-box;width:100%;min-width:0}
     .cp-fields input[type=range]{margin:6px 0 0}`;
   (document.head || document.documentElement).appendChild(style);
@@ -270,6 +276,7 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
       presets: [],
       make: (v) => `<details><summary><span style="color:${HEX(v.bc, '#ffd98a')};font-weight:bold;">${T(v.btn)}</span></summary><p>${T(v.body)}</p></details>` },
   ];
+  const PAL = ['#ffffff', '#d8dde8', '#9aa3b8', '#2b3452', '#10131c', '#000000', '#fca5a5', '#ff7b7b', '#dc2626', '#991b1b', '#2a0606', '#f97316', '#ffb454', '#ffd98a', '#ffd700', '#b8860b', '#a3e635', '#6bdc8a', '#16a34a', '#0b3d0b', '#5fd4e0', '#2c5364', '#1d2b53', '#93c5fd', '#2563eb', '#c4b5fd', '#5b2a86', '#f0abfc', '#b8326b', '#db2777'];
   // Your last settings for each block are remembered.
   const blkSaved = GM_getValue('blocks', {});
   function putHTML(ed, html) {
@@ -342,14 +349,21 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
       vals = {}; for (const f of B.fields) vals[f[0]] = f[3]; Object.assign(vals, blkSaved[B.name] || {});
       const ctl = ([k, , type, , opts]) => type === 'select' ? `<select data-k="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}"${vals[k] === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
         : type === 'range' ? `<input type="range" min="0" max="100" data-k="${k}" value="${esc(vals[k])}">`
-        : `<input type="${type}" data-k="${k}" value="${esc(vals[k])}"${type === 'text' ? ' maxlength="300"' : ''}>`;
+        : type === 'color' ? `<span class="cp-col"><i style="background:${HEX(vals[k], '#000000')}"></i><input type="text" data-k="${k}" data-col="1" value="${esc(vals[k])}" maxlength="7" spellcheck="false"></span>`
+        : `<input type="text" data-k="${k}" value="${esc(vals[k])}" maxlength="300">`;
       pick.innerHTML = `<div class="cp-form"><div class="cp-head"><button type="button" data-back="1" aria-label="Back">â€¹</button><b>${esc(B.name)}</b></div>`
         + `<div class="cp-pv"></div>`
         + (B.presets.length ? `<div class="cp-pre">${B.presets.map(([n], j) => `<button type="button" data-p="${j}">${esc(n)}</button>`).join('')}</div>` : '')
+        + (B.fields.some((f) => f[2] === 'color') ? `<div class="cp-pal">${PAL.map((c) => `<button type="button" data-sw="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>` : '')
         + `<div class="cp-fields">${B.fields.map((f) => `<label><span>${esc(f[1])}</span>${ctl(f)}</label>`).join('')}</div>`
         + `<button type="button" class="cp-fix" data-ins="1">Insert</button></div>`;
       preview(); place();
+      setCol(pick.querySelector('[data-col]'));
     };
+    // Colours: tap a colour box, then a swatch (or type a hex code like #b91c1c). Works on phones and Torn PDA too.
+    let colEl = null;
+    const setCol = (el) => { if (!el) return; colEl = el; pick.querySelectorAll('.cp-col').forEach((c) => c.classList.toggle('on', c.contains(el))); };
+    const setVal = (el, v) => { el.value = v; vals[el.dataset.k] = v; const i = el.previousElementSibling; if (i && i.tagName === 'I') i.style.background = HEX(v, '#000000'); preview(); };
     const report = () => {
       const P = checkPost(ed), fixable = P.filter((x) => x.fix).length;
       pick.innerHTML = `<div class="cp-list">${P.length ? P.map((x) => `<div class="cp-msg"><b>${esc(x.what)}</b>: ${esc(x.why)}</div>`).join('') : '<div class="cp-msg">All good. Nothing Torn will remove.</div>'}${fixable ? `<button type="button" class="cp-fix" data-f="1">Fix ${fixable}</button>` : ''}<button type="button" data-back="1">Back</button></div>`;
@@ -358,13 +372,16 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     show();
     document.body.appendChild(pick); place();
     // Buttons don't take focus (keeps your place in the post); the form's own boxes do.
-    pick.addEventListener('mousedown', (e) => { if (!e.target.closest('input, select, label')) e.preventDefault(); });
-    pick.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k && vals) { vals[k] = e.target.value; preview(); } });
+    pick.addEventListener('mousedown', (e) => { if (!e.target.closest('input, select, label') || e.target.matches('.cp-col i')) e.preventDefault(); });
+    pick.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k && vals) { if (e.target.dataset.col) setVal(e.target, e.target.value.trim()); else { vals[k] = e.target.value; preview(); } } });
+    pick.addEventListener('focusin', (e) => { if (e.target.dataset && e.target.dataset.col) setCol(e.target); });
     pick.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k && vals) { vals[k] = e.target.value; preview(); } });
     pick.addEventListener('click', (e) => {
+      if (e.target.matches('.cp-col i')) { e.preventDefault(); setCol(e.target.nextElementSibling); return; }   // pick the box without opening the keyboard
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.b) form(+b.dataset.b);
-      else if (b.dataset.p) { Object.assign(vals, BLOCKS[cur].presets[+b.dataset.p][1]); for (const [k, v] of Object.entries(vals)) { const el = pick.querySelector(`[data-k="${k}"]`); if (el) el.value = v; } preview(); }
+      else if (b.dataset.sw) { if (colEl) setVal(colEl, b.dataset.sw); }
+      else if (b.dataset.p) { Object.assign(vals, BLOCKS[cur].presets[+b.dataset.p][1]); for (const [k, v] of Object.entries(vals)) { const el = pick.querySelector(`[data-k="${k}"]`); if (el) { if (el.dataset.col) setVal(el, v); else el.value = v; } } preview(); }
       else if (b.dataset.ins) { const B = BLOCKS[cur]; blkSaved[B.name] = vals; GM_setValue('blocks', blkSaved); putBlock(ed, B.make(vals) + '<p>&nbsp;</p>'); closePicker(); }
       else if (b.dataset.c) report();
       else if (b.dataset.f) { checkPost(ed).forEach((x) => x.fix && x.fix()); ed.dispatchEvent(new Event('input', { bubbles: true })); report(); }
