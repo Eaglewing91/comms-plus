@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.11.0
-// @description  emoji.gg emotes, ready-made blocks and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
+// @version      0.12.0
+// @description  emoji.gg emotes, ready-made blocks, templates and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @author       Eaglewing [571041]
@@ -17,7 +17,7 @@
 
 /*
  * Terms of use
- * | Data Storage          | Only locally: your recent emoji and a copy of emoji.gg's emote list (refreshed daily).     |
+ * | Data Storage          | Only locally: recent emoji, your blocks and templates, and emoji.gg's list (daily).        |
  * | Data Sharing          | Nobody. Nothing about you is sent anywhere; emoji.gg only sees a plain request for its     |
  * |                       | public emote list, like visiting its site. emoji.gg terms: https://emoji.gg/terms          |
  * | Purpose of Use        | Public community tools [emoji for posts and messages]                                      |
@@ -30,6 +30,8 @@
  *   send yourself. Nothing is ever submitted by the script.
  * - Blocks and Check: a press puts one styled block into the post, or checks / tidies the post's own HTML in the
  *   editor. Only the editor you are writing in changes; nothing is sent.
+ * - Templates: save the post (and mail subject) you are writing and fill it back in later with one press.
+ *   Shared template codes are cleaned to the HTML Torn allows before use. Nothing is sent.
  * - Outside sites (flag for review):
  *   - emoji.gg: when you open its tab, the script fetches emoji.gg's public emote list (https://emoji.gg/api/, no
  *     key, nothing sent) at most once a day. The emote pictures load from emoji.gg's own image server, and a
@@ -104,6 +106,9 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     .cp-pv table{font-size:12px}.cp-empty{color:#71717a;text-align:center;padding:10px 0;font-size:12px}
     .cp-acts{display:flex;gap:6px}.cp-acts .cp-fix{flex:1;margin:0}.cp-blk .cp-sv{border:1px solid #3f3f46;text-align:center}
     .cp-saverow{display:flex;gap:6px}.cp-saverow[hidden]{display:none}.cp-saverow input{flex:1;margin:0;padding:6px 8px;border:1px solid #3f3f46;border-radius:6px;background:#0f0f11;color:#f4f4f5}.cp-saverow .cp-fix{margin:0;padding:6px 14px}
+    .cp-tpl{width:min(320px,calc(100vw - 16px))}
+    .cp-two{display:flex;gap:4px}.cp-two button{flex:1;text-align:center!important;border:1px solid #3f3f46!important}.cp-two button[disabled]{opacity:.4;cursor:default}
+    .cp-code{font-family:Consolas,monospace!important;font-size:11px!important;word-break:break-all}
     .cp-sec{padding:6px 10px 2px;color:#71717a;font-size:11px;text-transform:uppercase;letter-spacing:1px;border-top:1px solid #27272a;margin-top:4px}
     .cp-mine{display:flex}.cp-mine button:first-child{flex:1}.cp-blk .cp-del{color:#71717a;padding:7px 10px}.cp-blk .cp-del[data-sure]{color:#fca5a5}
     .cp-fields input[type=range]{margin:6px 0 0}`;
@@ -339,6 +344,14 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
   }
 
   // Blocks go in whole, after the paragraph you are in (typing them into a line would break them up).
+  // Torn's editor also keeps a hidden copy of the post; keep it matching after we change the post directly.
+  function sync(ed) {
+    ed.dispatchEvent(new Event('input', { bubbles: true }));
+    const root = ed.closest('#editor-form') || (ed.closest('[class*="editorRoot"]') || ed).parentElement; if (!root) return;
+    const set = (el, proto) => { if (!el) return; Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, ed.innerHTML); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    set(root.querySelector('textarea[class*="sourceArea"]'), HTMLTextAreaElement.prototype);
+    if (ed.id) set(root.querySelector(`input[type="hidden"][name="${CSS.escape(ed.id)}"]`), HTMLInputElement.prototype);
+  }
   function putBlock(ed, html) {
     if (!ed || !ed.isConnected) return;
     const W = typeof unsafeWindow !== 'undefined' ? unsafeWindow : window, tm = W.tinymce, inst = tm && tm.get && ed.id ? tm.get(ed.id) : null;
@@ -347,7 +360,7 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     while (n && n.parentNode !== ed) n = n.parentNode;
     const frag = document.createRange().createContextualFragment(html);
     if (n) n.after(frag); else ed.append(frag);
-    ed.dispatchEvent(new Event('input', { bubbles: true }));
+    sync(ed);
   }
 
   // What Torn's filter removes or blocks (from the handbook). Each problem: what, why, and a fix if there is one.
@@ -447,8 +460,107 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
         if (b.dataset.sure) { myBlocks.splice(+b.dataset.del, 1); GM_setValue('myblocks', myBlocks); show(); } else { b.dataset.sure = '1'; b.textContent = 'Delete?'; }
       }
       else if (b.dataset.c) report();
-      else if (b.dataset.f) { checkPost(ed).forEach((x) => x.fix && x.fix()); ed.dispatchEvent(new Event('input', { bubbles: true })); report(); }
+      else if (b.dataset.f) { checkPost(ed).forEach((x) => x.fix && x.fix()); sync(ed); report(); }
       else if (b.dataset.back) show();
+    });
+  }
+
+  /* ============ Templates (forum and mail editors) ============ */
+  // Only the tags, attributes and links Torn keeps (handbook sections 2, 4 and 5). Used on every template before it
+  // goes into a post, so a shared code can't carry scripts or tricks.
+  const OK_TAGS = new Set('p div br h1 h2 h3 h4 h5 h6 strong em i u s del sub sup code pre blockquote hr ul ol li table tbody thead tr td th a img iframe details summary center span b'.split(' '));
+  const OK_ATTR = { a: ['href', 'title'], img: ['src', 'alt', 'title', 'width', 'height'], td: ['colspan', 'rowspan', 'width'], th: ['colspan', 'rowspan', 'width'], table: ['width'], iframe: ['src', 'width', 'height', 'frameborder'] };
+  function clean(html) {
+    const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html'), box = doc.body.firstChild;
+    const walk = (el) => {
+      for (const c of [...el.children]) {
+        const t = c.tagName.toLowerCase();
+        if (!OK_TAGS.has(t)) { if (/^(script|style|link|meta|object|embed|svg|math|template|noscript|form|input|button|textarea|select|video|audio)$/.test(t)) c.remove(); else { walk(c); c.replaceWith(...c.childNodes); } continue; }
+        for (const a of [...c.attributes]) {
+          const n = a.name.toLowerCase(), v = a.value.trim();
+          const keep = (n === 'style' && t !== 'iframe' && !/url\s*\(|expression|javascript:|@import|[<>]/i.test(v)) || (OK_ATTR[t] || []).includes(n);
+          const link = (n === 'href' || n === 'src') && !(t === 'iframe' ? /^https:\/\/(www\.youtube\.com\/embed\/|w\.soundcloud\.com\/player\/)/i.test(v) : n === 'src' ? /^https?:\/\//i.test(v) : /^(https?:\/\/|mailto:|\/|#)/i.test(v));
+          if (!keep || link) c.removeAttribute(a.name);
+        }
+        if (t === 'iframe' && !c.getAttribute('src')) { c.remove(); continue; }
+        walk(c);
+      }
+    };
+    walk(box);
+    return box.innerHTML;
+  }
+  let templates = GM_getValue('templates', []);
+  const saveT = () => GM_setValue('templates', templates);
+  const formOf = (ed) => ed.closest('#editor-form') || (ed.closest('[class*="editorRoot"]') || ed).parentElement;
+  const subjectOf = (ed) => { const f = formOf(ed); return f ? f.querySelector('input[name="subject"]') : null; };
+  const isEmpty = (ed) => !ed.textContent.trim() && !ed.querySelector('img, iframe, table, hr');
+  // Share codes: "CPT1:" + the templates as text, so a faction can pass a set around in a mail or Discord.
+  const toCode = (list) => 'CPT1:' + btoa(unescape(encodeURIComponent(JSON.stringify(list.map((t) => ({ n: t.n, s: t.s || '', h: t.h }))))));
+  function fromCode(code) {
+    try {
+      const m = String(code).trim().match(/^CPT1:([A-Za-z0-9+/=]+)$/); if (!m) return null;
+      const list = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+      return Array.isArray(list) ? list.filter((t) => t && typeof t.n === 'string' && typeof t.h === 'string').slice(0, 50).map((t) => ({ n: t.n.slice(0, 60), s: String(t.s || '').slice(0, 100), h: clean(t.h) })) : null;
+    } catch (x) { return null; }
+  }
+  function useTemplate(ed, t) {
+    const html = clean(t.h);
+    if (isEmpty(ed)) { ed.innerHTML = html; sync(ed); } else putBlock(ed, html);
+    const sub = subjectOf(ed);
+    if (sub && t.s && !sub.value.trim()) { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(sub, t.s); sub.dispatchEvent(new Event('input', { bubbles: true })); sub.dispatchEvent(new Event('change', { bubbles: true })); }
+  }
+  function openTemplates(anchor, ed) {
+    closePicker();
+    pick = document.createElement('div'); pick.className = 'cp-pick cp-blk cp-tpl'; pick.setAttribute('role', 'dialog'); pick.setAttribute('aria-label', 'Templates');
+    const place = () => {
+      const r = anchor.getBoundingClientRect(), w = pick.offsetWidth, h = pick.offsetHeight;
+      pick.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+      pick.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.max(8, Math.min(window.innerHeight - h - 8, r.bottom + 6))) + 'px';
+    };
+    const list = () => {
+      pick.innerHTML = `<div class="cp-list">${templates.length ? templates.map((t, i) => `<div class="cp-mine"><button type="button" data-t="${i}" title="${esc(t.s || '')}">${esc(t.n)}</button><button type="button" class="cp-del" data-del="${i}" aria-label="Delete ${esc(t.n)}">×</button></div>`).join('') : '<div class="cp-msg">No templates yet. Write a post or mail, then save it here.</div>'}`
+        + `<button type="button" class="cp-chk" data-save="1">Save this post as a template</button>`
+        + `<div class="cp-two"><button type="button" data-exp="1"${templates.length ? '' : ' disabled'}>Share code</button><button type="button" data-imp="1">Add from code</button></div></div>`;
+      place();
+    };
+    const saveForm = () => {
+      if (isEmpty(ed)) { pick.innerHTML = `<div class="cp-list"><div class="cp-msg">The post is empty. Write it first, then save it.</div><button type="button" data-back="1">Back</button></div>`; place(); return; }
+      const sub = subjectOf(ed);
+      pick.innerHTML = `<div class="cp-form"><div class="cp-head"><button type="button" data-back="1" aria-label="Back">‹</button><b>Save as a template</b></div>`
+        + `<div class="cp-fields"><label class="full"><span>Name</span><input type="text" class="cp-name" maxlength="60" placeholder="e.g. Recruiting post"></label>`
+        + (sub ? `<label class="full"><span>Mail subject</span><input type="text" class="cp-subj" maxlength="100" value="${esc(sub.value || '')}"></label>` : '')
+        + `</div><button type="button" class="cp-fix" data-dosave="1">Save</button></div>`;
+      place(); pick.querySelector('.cp-name').focus();
+    };
+    const codeView = (imp) => {
+      pick.innerHTML = `<div class="cp-form"><div class="cp-head"><button type="button" data-back="1" aria-label="Back">‹</button><b>${imp ? 'Add from code' : 'Share code'}</b></div>`
+        + `<div class="cp-fields"><label class="full"><span>${imp ? 'Paste a template code' : 'Copy this code. Anyone with Comms-Plus can add your templates with it.'}</span><textarea class="cp-code" rows="5" spellcheck="false"${imp ? '' : ' readonly'}>${imp ? '' : esc(toCode(templates))}</textarea></label></div>`
+        + (imp ? `<button type="button" class="cp-fix" data-load="1">Add</button>` : '') + `</div>`;
+      place();
+      const ta = pick.querySelector('.cp-code');
+      if (imp) ta.focus(); else { ta.select(); try { navigator.clipboard.writeText(ta.value).catch(() => {}); } catch (x) {} }
+    };
+    list();
+    document.body.appendChild(pick); place();
+    pick.addEventListener('mousedown', (e) => { if (!e.target.closest('input, textarea, label')) e.preventDefault(); });
+    pick.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.cp-name, .cp-subj')) { e.preventDefault(); pick.querySelector('[data-dosave]').click(); } });
+    pick.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b || b.disabled) return;
+      if (b.dataset.t) { const t = templates[+b.dataset.t]; if (t) { useTemplate(ed, t); closePicker(); } }
+      else if (b.dataset.del) { if (b.dataset.sure) { templates.splice(+b.dataset.del, 1); saveT(); list(); } else { b.dataset.sure = '1'; b.textContent = 'Delete?'; } }
+      else if (b.dataset.save) saveForm();
+      else if (b.dataset.dosave) {
+        const n = (pick.querySelector('.cp-name').value || '').trim() || 'Template ' + (templates.length + 1), sj = pick.querySelector('.cp-subj');
+        templates = templates.filter((t) => t.n !== n).concat([{ n, s: sj ? sj.value.trim() : '', h: clean(ed.innerHTML) }]).slice(-50); saveT(); list();
+      }
+      else if (b.dataset.exp) codeView(false);
+      else if (b.dataset.imp) codeView(true);
+      else if (b.dataset.load) {
+        const got = fromCode(pick.querySelector('.cp-code').value);
+        if (!got || !got.length) { b.textContent = "That code doesn't work"; setTimeout(() => { b.textContent = 'Add'; }, 1500); return; }
+        const names = new Set(got.map((t) => t.n)); templates = templates.filter((t) => !names.has(t.n)).concat(got).slice(-50); saveT(); list();
+      }
+      else if (b.dataset.back) list();
     });
   }
 
@@ -466,8 +578,11 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
       b.addEventListener('click', () => { if (pick && pick.classList.contains('cp-blk')) closePicker(); openPicker(b, { kind: 'editor', el: ed }); });
       const k = document.createElement('button'); k.type = 'button'; k.className = b.className.replace('cp-tool', 'cp-tool cp-blocks'); k.title = 'Blocks and check'; k.setAttribute('aria-label', 'Blocks and check'); k.textContent = '🧱';
       k.addEventListener('mousedown', (e) => e.preventDefault());
-      k.addEventListener('click', () => { if (pick && pick.classList.contains('cp-blk')) closePicker(); else openBlocks(k, ed); });
-      if (own) own.after(b, k); else tb.append(b, k);
+      k.addEventListener('click', () => { if (pick && pick.classList.contains('cp-blk') && !pick.classList.contains('cp-tpl')) closePicker(); else openBlocks(k, ed); });
+      const m = document.createElement('button'); m.type = 'button'; m.className = b.className.replace('cp-tool', 'cp-tool cp-tpls'); m.title = 'Templates'; m.setAttribute('aria-label', 'Templates'); m.textContent = '📋';
+      m.addEventListener('mousedown', (e) => e.preventDefault());
+      m.addEventListener('click', () => { if (pick && pick.classList.contains('cp-tpl')) closePicker(); else openTemplates(m, ed); });
+      if (own) own.after(b, k, m); else tb.append(b, k, m);
     }
   }
 
