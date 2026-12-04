@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.12.0
+// @version      0.12.1
 // @description  emoji.gg emotes, ready-made blocks, templates and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -498,8 +498,15 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
   const toCode = (list) => 'CPT1:' + btoa(unescape(encodeURIComponent(JSON.stringify(list.map((t) => ({ n: t.n, s: t.s || '', h: t.h }))))));
   function fromCode(code) {
     try {
-      const m = String(code).trim().match(/^CPT1:([A-Za-z0-9+/=]+)$/); if (!m) return null;
-      const list = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+      // Forgiving: spaces, line breaks or extra text around the code (from mail, chat or Discord) are ignored.
+      const raw = String(code || ''), m = raw.replace(/\s+/g, '').match(/CPT1:([A-Za-z0-9+/=_-]+)/);
+      if (!m) {
+        // Not a code but a post's HTML (source view): add it as one template, named after its first line of text.
+        if (!/<[a-z][^>]*>/i.test(raw)) return null;
+        const h = clean(raw), txt = new DOMParser().parseFromString(h, 'text/html').body.textContent.trim().split(/\s*\n\s*/)[0] || 'Pasted post';
+        return h ? [{ n: txt.slice(0, 40), s: '', h }] : null;
+      }
+      const list = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
       return Array.isArray(list) ? list.filter((t) => t && typeof t.n === 'string' && typeof t.h === 'string').slice(0, 50).map((t) => ({ n: t.n.slice(0, 60), s: String(t.s || '').slice(0, 100), h: clean(t.h) })) : null;
     } catch (x) { return null; }
   }
@@ -534,7 +541,7 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     };
     const codeView = (imp) => {
       pick.innerHTML = `<div class="cp-form"><div class="cp-head"><button type="button" data-back="1" aria-label="Back">â€¹</button><b>${imp ? 'Add from code' : 'Share code'}</b></div>`
-        + `<div class="cp-fields"><label class="full"><span>${imp ? 'Paste a template code' : 'Copy this code. Anyone with Comms-Plus can add your templates with it.'}</span><textarea class="cp-code" rows="5" spellcheck="false"${imp ? '' : ' readonly'}>${imp ? '' : esc(toCode(templates))}</textarea></label></div>`
+        + `<div class="cp-fields"><label class="full"><span>${imp ? 'Paste a share code, or a post\'s HTML' : 'Copy this code. Anyone with Comms-Plus can add your templates with it.'}</span><textarea class="cp-code" rows="5" spellcheck="false"${imp ? '' : ' readonly'}>${imp ? '' : esc(toCode(templates))}</textarea></label></div>`
         + (imp ? `<button type="button" class="cp-fix" data-load="1">Add</button>` : '') + `</div>`;
       place();
       const ta = pick.querySelector('.cp-code');
