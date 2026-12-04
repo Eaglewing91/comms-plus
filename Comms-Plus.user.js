@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.12.1
+// @version      0.13.0
 // @description  emoji.gg emotes, ready-made blocks, templates and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -30,7 +30,7 @@
  *   send yourself. Nothing is ever submitted by the script.
  * - Blocks and Check: a press puts one styled block into the post, or checks / tidies the post's own HTML in the
  *   editor. Only the editor you are writing in changes; nothing is sent.
- * - Templates: save the post (and mail subject) you are writing and fill it back in later with one press.
+ * - Templates (mail only): save the mail (and its subject) you are writing and fill it back in later with one press.
  *   Shared template codes are cleaned to the HTML Torn allows before use. Nothing is sent.
  * - Outside sites (flag for review):
  *   - emoji.gg: when you open its tab, the script fetches emoji.gg's public emote list (https://emoji.gg/api/, no
@@ -586,10 +586,14 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
       const k = document.createElement('button'); k.type = 'button'; k.className = b.className.replace('cp-tool', 'cp-tool cp-blocks'); k.title = 'Blocks and check'; k.setAttribute('aria-label', 'Blocks and check'); k.textContent = '🧱';
       k.addEventListener('mousedown', (e) => e.preventDefault());
       k.addEventListener('click', () => { if (pick && pick.classList.contains('cp-blk') && !pick.classList.contains('cp-tpl')) closePicker(); else openBlocks(k, ed); });
-      const m = document.createElement('button'); m.type = 'button'; m.className = b.className.replace('cp-tool', 'cp-tool cp-tpls'); m.title = 'Templates'; m.setAttribute('aria-label', 'Templates'); m.textContent = '📋';
+      // Templates: mail only.
+      const isMail = /messages\.php/i.test(location.pathname) || !!ed.closest('#mailbox-wrapper');
+      const m = isMail ? document.createElement('button') : null;
+      if (m) { m.type = 'button'; m.className = b.className.replace('cp-tool', 'cp-tool cp-tpls'); m.title = 'Templates'; m.setAttribute('aria-label', 'Templates'); m.textContent = '📋';
       m.addEventListener('mousedown', (e) => e.preventDefault());
-      m.addEventListener('click', () => { if (pick && pick.classList.contains('cp-tpl')) closePicker(); else openTemplates(m, ed); });
-      if (own) own.after(b, k, m); else tb.append(b, k, m);
+      m.addEventListener('click', () => { if (pick && pick.classList.contains('cp-tpl')) closePicker(); else openTemplates(m, ed); }); }
+      const add = [b, k].concat(m ? [m] : []);
+      if (own) own.after(...add); else tb.append(...add);
     }
   }
 
