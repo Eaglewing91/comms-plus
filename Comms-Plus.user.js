@@ -1,8 +1,10 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.3.1
-// @description  Bust and Revive request buttons in every chat, and a modern emoji picker (with Google's animated emoji) for the forum, mail and faction chat.
+// @version      0.4.2
+// @description  Bust and Revive request buttons in every chat, and a modern emoji picker (with Microsoft's animated emoji) for the forum, mail and chat.
+// @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
+// @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @author       Eaglewing [571041]
 // @match        https://www.torn.com/*
 // @run-at       document-idle
@@ -69,7 +71,7 @@ const DATA = {"every": {"Smileys & Emotion": "ðŸ˜€\tgrinning smile happy face\nð
     .cp-grid button{height:34px;border:0;border-radius:6px;background:none;font-size:22px;line-height:34px;cursor:pointer;padding:0}
     .cp-grid button:hover{background:#27272a}
     .cp-grid img{width:28px;height:28px;vertical-align:middle}
-    .cp-grid .cp-a{position:relative}.cp-grid .cp-a::after{content:'';position:absolute;right:3px;bottom:3px;width:5px;height:5px;border-radius:50%;background:#dc2626}
+    .cp-grid .cp-a img:not([src]){visibility:hidden}
     .cp-none{grid-column:1/-1;color:#a1a1aa;text-align:center;padding:20px 0}`;
   (document.head || document.documentElement).appendChild(style);
 
@@ -152,20 +154,11 @@ const DATA = {"every": {"Smileys & Emotion": "ðŸ˜€\tgrinning smile happy face\nð
       const b = e.target.closest('[data-e]'); if (!b) return;
       insert(b.dataset.e === 'a' ? { hex: b.dataset.v, ch: b.title } : { ch: b.dataset.v });
     });
-    // Only the emoji or GIF under your pointer plays; everything else stays still (no lag).
-    let playing = null;
-    const play = (b, on) => {
-      if (!b) return;
-      if (b.classList.contains('cp-a')) b.innerHTML = on ? `<img src="${animUrl(b.dataset.v)}" alt="${esc(b.title)}">` : esc(b.title);
-    };
-    pick.addEventListener('mouseover', (e) => { const b = e.target.closest('.cp-a'); if (b && b !== playing) { play(playing, false); play(b, true); playing = b; } });
-    pick.addEventListener('mouseleave', () => { play(playing, false); playing = null; });
     pick.querySelector('input').addEventListener('input', (e) => { query = e.target.value.trim().toLowerCase(); draw(); });
     draw();
   }
-  // Animated emoji are shown still (as the plain emoji) in the picker; only the one under your pointer plays.
-  // Hundreds of animations at once is what made the picker lag.
-  const cell = (o) => o.hex ? `<button type="button" data-e="a" class="cp-a" data-v="${esc(o.hex)}" title="${esc(o.ch)}" aria-label="${esc(o.kw)} (animated)">${esc(o.ch)}</button>`
+  // Animated emoji play only while they are in view in the picker; scrolled-off ones are unloaded (no lag).
+  const cell = (o) => o.hex ? `<button type="button" data-e="a" class="cp-a" data-v="${esc(o.hex)}" title="${esc(o.ch)}" aria-label="${esc(o.kw)} (animated)"><img alt="${esc(o.ch)}"></button>`
     : `<button type="button" data-e="c" data-v="${esc(o.ch)}" title="${esc(o.kw)}" aria-label="${esc(o.kw)}">${esc(o.ch)}</button>`;
   function draw() {
     if (!pick) return;
@@ -175,8 +168,16 @@ const DATA = {"every": {"Smileys & Emotion": "ðŸ˜€\tgrinning smile happy face\nð
     else if (tab === 'recent') list = recent.map((r) => (r.hex ? ANIM.find((a) => a.hex === r.hex) : ALL.find((a) => a.ch === r.ch) || { ch: r.ch, kw: '' })).filter((o) => o && (target.kind === 'editor' || !o.hex));
     else if (tab === 'anim') list = ANIM;
     else list = BYCAT[tab] || [];
-    pick.querySelector('.cp-grid').innerHTML = list.length ? list.map(cell).join('') : '<div class="cp-none">Nothing here yet</div>';
+    const grid = pick.querySelector('.cp-grid');
+    grid.innerHTML = list.length ? list.map(cell).join('') : '<div class="cp-none">Nothing here yet</div>';
+    if (seen) seen.disconnect();
+    seen = new IntersectionObserver((es) => es.forEach((x) => {
+      const img = x.target.querySelector('img'); if (!img) return;
+      if (x.isIntersecting) img.src = animUrl(x.target.dataset.v); else img.removeAttribute('src');
+    }), { root: grid, rootMargin: '40px' });
+    grid.querySelectorAll('.cp-a').forEach((b) => seen.observe(b));
   }
+  let seen = null;
   function remember(o) {
     recent = [o.hex ? { hex: o.hex } : { ch: o.ch }].concat(recent.filter((r) => (o.hex ? r.hex !== o.hex : r.ch !== o.ch))).slice(0, 40);
     GM_setValue('recent', recent);
