@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.13.1
+// @version      0.13.2
 // @description  emoji.gg emotes, ready-made blocks, templates and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -76,8 +76,8 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     .cp-sub button{flex:none;padding:2px 8px;border:1px solid #3f3f46;border-radius:10px;background:none;color:#a1a1aa;font:11px Arial,Helvetica,sans-serif;cursor:pointer}
     .cp-sub button.on{background:#7f1d1d;border-color:#7f1d1d;color:#fff}
     .cp-none{grid-column:1/-1;color:#a1a1aa;text-align:center;padding:20px 0}
-    .cp-blk{height:auto;max-height:380px;padding:6px}
-    .cp-blk .cp-list{overflow-y:auto;display:flex;flex-direction:column;gap:3px}
+    .cp-blk{height:auto;max-height:min(560px,calc(100vh - 16px));padding:6px}
+    .cp-blk .cp-list{overflow-y:auto;max-height:inherit;display:flex;flex-direction:column;gap:3px}
     .cp-blk button{padding:7px 10px;border:0;border-radius:6px;background:none;color:#f4f4f5;font:13px Arial,Helvetica,sans-serif;text-align:left;cursor:pointer}
     .cp-blk button:hover{background:#27272a}
     .cp-blk .cp-chk{margin-top:4px;border-top:1px solid #27272a;border-radius:0 0 6px 6px;color:#fca5a5;font-weight:700}
