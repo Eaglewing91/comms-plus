@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.13.3
+// @version      0.14.0
 // @description  emoji.gg emotes, ready-made blocks, templates and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -12,14 +12,15 @@
 // @grant        GM_setValue
 // @grant        GM_xmlhttpRequest
 // @grant        unsafeWindow
+// @connect      raw.githubusercontent.com
 // @connect      emoji.gg
 // ==/UserScript==
 
 /*
  * Terms of use
  * | Data Storage          | Only locally: recent emoji, your blocks and templates, and emoji.gg's list (daily).        |
- * | Data Sharing          | Nobody. Nothing about you is sent anywhere; emoji.gg only sees a plain request for its     |
- * |                       | public emote list, like visiting its site. emoji.gg terms: https://emoji.gg/terms          |
+ * | Data Sharing          | Nobody. Nothing about you is sent anywhere; GitHub / emoji.gg only see a plain request for the  |
+ * |                       | public emote list, like visiting a site. emoji.gg terms: https://emoji.gg/terms            |
  * | Purpose of Use        | Public community tools [emoji for posts and messages]                                      |
  * | Key Storage & Sharing | No API key used.                                                                           |
  * | Key Access Level      | None.                                                                                      |
@@ -33,8 +34,9 @@
  * - Templates (mail only): save the mail (and its subject) you are writing and fill it back in later with one press.
  *   Shared template codes are cleaned to the HTML Torn allows before use. Nothing is sent.
  * - Outside sites (flag for review):
- *   - emoji.gg: when you open its tab, the script fetches emoji.gg's public emote list (https://emoji.gg/api/, no
- *     key, nothing sent) at most once a day. The emote pictures load from emoji.gg's own image server, and a
+ *   - Emote list, at most once a day: a copy of emoji.gg's public list kept in this script's GitHub repo
+ *     (raw.githubusercontent.com or cdn.jsdelivr.net), or emoji.gg itself (https://emoji.gg/api/) if that fails.
+ *     No key, nothing sent. The emote pictures load from emoji.gg's own image server, and a
  *     picked emote goes into your post as a link to that picture. Emotes in emoji.gg's NSFW category are left out.
  *
  * Credits
@@ -152,34 +154,44 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
   function ggParse(txt) {
     return txt.split('\n').filter(Boolean).map((l) => { const [u, c, t] = l.split('\t'); return { gg: ggUrl(u), c, ch: t, kw: t.toLowerCase().replace(/_/g, ' ') }; });
   }
-  function loadGG() {
+  // Where the emote list comes from, in order: this script's own repo (a copy of emoji.gg's list, updated daily),
+  // then emoji.gg itself. Each is tried with the script manager's request first, then a plain fetch.
+  const GG_SOURCES = [
+    { gm: 'https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/emotes.tsv', fetch: 'https://cdn.jsdelivr.net/gh/Eaglewing91/comms-plus@main/emotes.tsv', tsv: true },
+    { gm: GG_API, fetch: GG_API, tsv: false },
+  ];
+  const ggTrim = (body) => JSON.parse(body)
+    .filter((e) => String(e.category) !== '9' && /^https:\/\/[^\s"'<>]+\.(png|gif|webp|jpe?g)$/i.test(e.image || ''))
+    .map((e) => [e.image.startsWith(GG_IMG) ? e.image.slice(GG_IMG.length) : e.image, e.category, String(e.title || e.slug || '').replace(/[\t\n]/g, ' ')].join('\t')).join('\n');
+  // The repo copy is checked the same way: NSFW out, picture links only.
+  const ggCheck = (tsv) => tsv.split('\n').filter((l) => { const [u, c] = l.split('\t'); return c !== '9' && /^([\w.-]+|https:\/\/[^\s"'<>]+)\.(png|gif|webp|jpe?g)$/i.test(u || ''); }).join('\n');
+  function getText(url, viaGM) {
+    return new Promise((res, rej) => {
+      if (!viaGM) { fetch(url).then((r) => (r.ok ? r.text() : Promise.reject())).then(res, rej); return; }
+      if (typeof GM_xmlhttpRequest !== 'function') { rej(); return; }
+      try { GM_xmlhttpRequest({ method: 'GET', url, timeout: 20000, onload: (r) => (r.status >= 200 && r.status < 300 ? res(r.responseText) : rej()), onerror: rej, ontimeout: rej }); } catch (x) { rej(); }
+    });
+  }
+  async function loadGG() {
     if (GG || ggState === 'loading') return;
     const c = GM_getValue('gg', null);
     if (c && Date.now() - c.at < GG_DAY && c.txt) { GG = ggParse(c.txt); return; }
     ggState = 'loading';
-    const done = (body) => {
-      try {
-        const txt = JSON.parse(body)
-          .filter((e) => String(e.category) !== '9' && /^https:\/\/[^\s"'<>]+\.(png|gif|webp|jpe?g)$/i.test(e.image || ''))
-          .map((e) => [e.image.startsWith(GG_IMG) ? e.image.slice(GG_IMG.length) : e.image, e.category, String(e.title || e.slug || '').replace(/[\t\n]/g, ' ')].join('\t')).join('\n');
-        if (!txt) throw new Error('empty');
-        GM_setValue('gg', { at: Date.now(), txt }); GG = ggParse(txt); ggState = '';
-      } catch (x) { return fail(); }
-      draw();
-    };
-    // If emoji.gg can't be reached, an older copy of the list is used rather than nothing.
-    const fail = () => { if (c && c.txt) { GG = ggParse(c.txt); ggState = ''; } else ggState = 'error'; draw(); };
-    // Plain fetch as a second try (emoji.gg allows it), e.g. when the script manager blocks or lacks its own request.
-    const viaFetch = () => fetch(GG_API).then((r) => (r.ok ? r.text() : Promise.reject())).then(done, fail);
-    if (typeof GM_xmlhttpRequest !== 'function') { viaFetch(); return; }
-    try {
-      GM_xmlhttpRequest({
-        method: 'GET', url: GG_API, timeout: 20000,
-        onload: (r) => (r.status >= 200 && r.status < 300 ? done(r.responseText) : viaFetch()),
-        onerror: viaFetch, ontimeout: viaFetch,
-      });
-    } catch (x) { viaFetch(); }
+    for (const src of GG_SOURCES) {
+      for (const viaGM of [true, false]) {
+        try {
+          const body = await getText(viaGM ? src.gm : src.fetch, viaGM);
+          const txt = src.tsv ? ggCheck(body) : ggTrim(body);
+          if (!txt) throw new Error('empty');
+          GM_setValue('gg', { at: Date.now(), txt }); GG = ggParse(txt); ggState = ''; draw(); return;
+        } catch (x) { /* next */ }
+      }
+    }
+    // Nothing reachable: an older copy of the list is better than nothing.
+    if (c && c.txt) { GG = ggParse(c.txt); ggState = ''; } else ggState = 'error';
+    draw();
   }
+
 
 
   let pick = null, target = null, tab = 'recent', query = '';
@@ -229,7 +241,7 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     if (query) { const m = (o) => o.kw.includes(query); list = ed ? (GG ? GG.filter(m).slice(0, 300) : []) : ALL.filter(m).slice(0, 160); }
     else if (tab === 'recent') list = recent.filter((r) => r.ch).map((r) => ALL.find((a) => a.ch === r.ch) || { ch: r.ch, kw: '' });
     else if (tab === 'gg' && ggCat === 'recent') list = recent.filter((r) => r.gg).map((r) => ({ gg: r.gg, ch: r.t || '', kw: r.t || '' }));
-    else if (tab === 'gg') { list = GG ? (ggCat === 'all' ? GG : GG.filter((o) => o.c === ggCat)) : []; if (!GG) empty = ggState === 'error' ? 'Couldn\'t reach emoji.gg.<br><span class="cp-hint">If Tampermonkey asked about emoji.gg, choose Always allow.</span><br><button type="button" class="cp-retry" data-retry="1">Try again</button>' : 'Loading emoji.gg…'; }
+    else if (tab === 'gg') { list = GG ? (ggCat === 'all' ? GG : GG.filter((o) => o.c === ggCat)) : []; if (!GG) empty = ggState === 'error' ? 'Couldn\'t load the emotes.<br><span class="cp-hint">If Tampermonkey asks to allow a site, choose Always allow.</span><br><button type="button" class="cp-retry" data-retry="1">Try again</button>' : 'Loading emoji.gg…'; }
     else list = BYCAT[tab] || [];
     const grid = pick.querySelector('.cp-grid');
     grid.innerHTML = list.length ? list.map(cell).join('') : `<div class="cp-none">${empty}</div>`;

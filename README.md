@@ -25,7 +25,7 @@ Nothing is ever posted or sent for you. Everything only fills in the box you are
 | | |
 |---|---|
 | **Data Storage** | Only locally: recent emoji, your blocks and templates, and a copy of emoji.gg's emote list (refreshed daily) |
-| **Data Sharing** | Nobody. emoji.gg only receives a plain request for its public emote list ([emoji.gg terms](https://emoji.gg/terms)) |
+| **Data Sharing** | Nobody. GitHub or emoji.gg only receive a plain request for the public emote list ([emoji.gg terms](https://emoji.gg/terms)) |
 | **Purpose of Use** | Public community tools [emoji, blocks and templates for posts and mail] |
 | **Key Storage & Sharing** | Not stored / Not shared (no API key used) |
 | **Key Access Level** | None |
@@ -33,7 +33,7 @@ Nothing is ever posted or sent for you. Everything only fills in the box you are
 ## Rules
 
 - No requests to Torn and no Torn API calls. The script only reads and changes the page you are on.
-- One outside site: emoji.gg, for its public emote list and emote pictures. NSFW emotes are left out.
+- Emote list: a copy of emoji.gg's public list kept in this repo (`emotes.tsv`, refreshed daily by a GitHub Action), with emoji.gg itself as a backup. Emote pictures load from emoji.gg. NSFW emotes are left out.
 - Shared template codes are cleaned to the HTML Torn allows before use.
 
 ## Credits
