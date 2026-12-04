@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.7.1
-// @description  Bust and Revive request buttons in every chat, and emoji.gg emotes for the forum and mail, and an emoji picker for chat.
+// @version      0.8.0
+// @description  emoji.gg emotes for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @author       Eaglewing [571041]
@@ -10,27 +10,21 @@
 // @run-at       document-idle
 // @grant        GM_getValue
 // @grant        GM_setValue
-// @grant        GM_registerMenuCommand
 // @grant        GM_xmlhttpRequest
 // @connect      emoji.gg
 // ==/UserScript==
 
 /*
  * Terms of use
- * | Data Storage          | Only locally: your settings, when you last asked (cooldown), your recent emoji and          |
- * |                       | a copy of emoji.gg's emote list (refreshed once a day).                                    |
+ * | Data Storage          | Only locally: your recent emoji and a copy of emoji.gg's emote list (refreshed daily).     |
  * | Data Sharing          | Nobody. Nothing about you is sent anywhere; emoji.gg only sees a plain request for its     |
  * |                       | public emote list, like visiting its site. emoji.gg terms: https://emoji.gg/terms          |
- * | Purpose of Use        | Public community tools [faction requests and emoji for posts and messages]                 |
+ * | Purpose of Use        | Public community tools [emoji for posts and messages]                                      |
  * | Key Storage & Sharing | No API key used.                                                                           |
  * | Key Access Level      | None.                                                                                      |
  *
  * Compliance notes
  * - No Torn API calls and no requests to Torn. Reads only the page you are viewing.
- * - Bust / Revive: one real press writes one request into that chat's box, with Torn's own bust link for you
- *   (Bust) or your profile (Revive). The script never opens these links; a faction mate clicking one does a single action themselves.
- *   You press Send. Optional, off by default (Tampermonkey menu): "One press also sends" clicks Torn's own send
- *   button once. 60-second cooldown per request in each chat. Scripted clicks are ignored.
  * - Emoji: a press puts one emoji into the post, mail or chat box you are writing, like typing it. You post or
  *   send yourself. Nothing is ever submitted by the script.
  * - Outside sites (flag for review):
@@ -50,21 +44,14 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
   if (window.top !== window.self || window.__commsPlus) return;
   window.__commsPlus = true;
 
-  const S = Object.assign({ send: false }, GM_getValue('settings', {}));
-  const save = () => GM_setValue('settings', S);
-  const last = GM_getValue('last', {});
   let recent = GM_getValue('recent', []);
-  try { GM_registerMenuCommand(`One press also sends: ${S.send ? 'ON' : 'OFF'} (click to change)`, () => { S.send = !S.send; save(); location.reload(); }); } catch (e) {}
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const style = document.createElement('style');
   style.textContent = `
     .fcr-bar{display:flex;gap:4px;align-items:center;flex:none;margin:0 4px}
-    .fcr-btn{flex:none;padding:3px 8px;border:1px solid #7f1d1d;border-radius:10px;background:#b91c1c;color:#fff;font:700 11px/14px Arial,Helvetica,sans-serif;cursor:pointer;white-space:nowrap}
-    .fcr-btn:hover{background:#991b1b}
     .fcr-emo{flex:none;width:26px;height:26px;padding:0;border:1px solid #3f3f46;border-radius:50%;background:#27272a;font-size:15px;line-height:24px;cursor:pointer}
-    .fcr-btn:focus-visible,.fcr-emo:focus-visible,.cp-pick button:focus-visible{outline:2px solid #fff;outline-offset:1px}
-    .fcr-btn[hidden],.fcr-bar[hidden]{display:none}
+    .fcr-emo:focus-visible,.cp-pick button:focus-visible{outline:2px solid #fff;outline-offset:1px}
     .cp-tool{font-size:16px;line-height:1}
     .cp-pick{position:fixed;z-index:2147483000;width:min(340px,calc(100vw - 16px));height:360px;display:flex;flex-direction:column;background:#18181b;border:1px solid #3f3f46;border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.6);color:#f4f4f5;font:13px/1.3 Arial,Helvetica,sans-serif;overflow:hidden}
     .cp-pick input{margin:8px 8px 4px;padding:6px 9px;border:1px solid #3f3f46;border-radius:8px;background:#0f0f11;color:#f4f4f5;font:13px Arial,Helvetica,sans-serif;outline:none}
@@ -85,46 +72,25 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     .cp-none{grid-column:1/-1;color:#a1a1aa;text-align:center;padding:20px 0}`;
   (document.head || document.documentElement).appendChild(style);
 
-  /* ============ Bust / Revive requests in faction chat ============ */
-  const COOLDOWN_MS = 60000;
-  function myId() { try { const j = JSON.parse((document.getElementById('torn-user') || {}).value || '{}'); if (Number(j.id) > 0) return Number(j.id); } catch (e) {} return 0; }
-  // Torn's sidebar status icons: icon15 = hospital, icon16 = jail. If they can't be found, both buttons show.
-  function status() { const t = document.querySelector('[class*="status-icons"]'); return t ? { jail: !!t.querySelector('[class*="icon16"]'), hosp: !!t.querySelector('[class*="icon15"]') } : { jail: true, hosp: true }; }
+  /* ============ Chat: an emoji button in every chat window ============ */
   // Every open chat window (faction, company, private, group): its message box and Torn's own send button.
   const chatAreas = () => [...document.querySelectorAll('textarea[class*="textarea___"], textarea[placeholder="Type your message here..."]')].filter((ta) => !ta.closest('.cp-pick, #editor-form, [class*="editorRoot"]'));
-  const boxOf = (ta) => ({ ta, row: ta.parentElement, send: [...ta.parentElement.children].find((x) => x.tagName === 'BUTTON') || null });
+  const boxOf = (ta) => ({ ta, row: ta.parentElement });
   function setArea(ta, text) {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(ta, text);
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  function request(kind, e) {
-    if (!e.isTrusted) return;
-    const bar = e.target.closest('.fcr-bar'), ta = bar && bar.parentElement.querySelector('textarea'); if (!ta) return;
-    const c = boxOf(ta);
-    const now = Date.now(), b = e.target.closest('.fcr-btn'), win = (ta.closest('[id]') || {}).id || 'chat', k = kind + ':' + win;   // cooldown is per chat
-    if (now - (last[k] || 0) < COOLDOWN_MS) { const was = b.textContent; b.textContent = 'Wait'; setTimeout(() => { b.textContent = was; }, 1200); return; }
-    const id = myId();
-    // Bust: Torn's own bust link for you. Revive: your profile (Torn blocks direct revive links).
-    const link = !id ? '' : kind === 'bust' ? ` https://www.torn.com/jailview.php?XID=${id}&action=rescue&step=breakout` : ` https://www.torn.com/profiles.php?XID=${id}`;
-    setArea(c.ta, (kind === 'bust' ? 'Bust please:' : 'Revive please:') + link);
-    c.ta.focus();
-    last[k] = now; for (const x in last) if (now - last[x] > COOLDOWN_MS) delete last[x]; GM_setValue('last', last);
-    if (S.send) setTimeout(() => { const x = boxOf(c.ta); if (x.send && !x.send.disabled) x.send.click(); }, 60);   // one press = one message, in this chat
-  }
   function renderChat() {
-    const st = status();
     for (const ta of chatAreas()) {
       const c = boxOf(ta);
       let bar = c.row.querySelector(':scope > .fcr-bar');
       if (!bar) {
         bar = document.createElement('div'); bar.className = 'fcr-bar';
-        bar.innerHTML = '<button type="button" class="fcr-emo" data-k="emo" title="Emoji" aria-label="Emoji">😀</button><button type="button" class="fcr-btn" data-k="bust" title="Ask for a bust">Bust</button><button type="button" class="fcr-btn" data-k="revive" title="Ask for a revive">Revive</button>';
+        bar.innerHTML = '<button type="button" class="fcr-emo" data-k="emo" title="Emoji" aria-label="Emoji">😀</button>';
         bar.addEventListener('mousedown', (e) => { if (e.target.closest('.fcr-emo')) e.preventDefault(); });
-        bar.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'emo') openPicker(b, { kind: 'area', el: ta }); else request(b.dataset.k, e); });
+        bar.addEventListener('click', (e) => { const b = e.target.closest('.fcr-emo'); if (b) openPicker(b, { kind: 'area', el: ta }); });
         c.row.insertBefore(bar, ta);
       }
-      bar.querySelector('[data-k="bust"]').hidden = !st.jail;
-      bar.querySelector('[data-k="revive"]').hidden = !st.hosp;
     }
   }
 
