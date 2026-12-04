@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.13.0
+// @version      0.13.1
 // @description  emoji.gg emotes, ready-made blocks, templates and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -110,7 +110,7 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     .cp-two{display:flex;gap:4px}.cp-two button{flex:1;text-align:center!important;border:1px solid #3f3f46!important}.cp-two button[disabled]{opacity:.4;cursor:default}
     .cp-code{font-family:Consolas,monospace!important;font-size:11px!important;word-break:break-all}
     .cp-sec{padding:6px 10px 2px;color:#71717a;font-size:11px;text-transform:uppercase;letter-spacing:1px;border-top:1px solid #27272a;margin-top:4px}
-    .cp-mine{display:flex}.cp-mine button:first-child{flex:1}.cp-blk .cp-del{color:#71717a;padding:7px 10px}.cp-blk .cp-del[data-sure]{color:#fca5a5}
+    .cp-mine{display:flex;gap:4px;align-items:center}.cp-rn{flex:1;min-width:0;margin:0!important;padding:6px 8px!important}.cp-mine button:first-child{flex:1}.cp-blk .cp-del{color:#71717a;padding:7px 10px}.cp-blk .cp-del[data-sure]{color:#fca5a5}
     .cp-fields input[type=range]{margin:6px 0 0}`;
   (document.head || document.documentElement).appendChild(style);
 
@@ -525,7 +525,7 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
       pick.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.max(8, Math.min(window.innerHeight - h - 8, r.bottom + 6))) + 'px';
     };
     const list = () => {
-      pick.innerHTML = `<div class="cp-list">${templates.length ? templates.map((t, i) => `<div class="cp-mine"><button type="button" data-t="${i}" title="${esc(t.s || '')}">${esc(t.n)}</button><button type="button" class="cp-del" data-del="${i}" aria-label="Delete ${esc(t.n)}">×</button></div>`).join('') : '<div class="cp-msg">No templates yet. Write a post or mail, then save it here.</div>'}`
+      pick.innerHTML = `<div class="cp-list">${templates.length ? templates.map((t, i) => `<div class="cp-mine"><button type="button" data-t="${i}" title="${esc(t.s || '')}">${esc(t.n)}</button><button type="button" class="cp-del" data-ren="${i}" aria-label="Rename ${esc(t.n)}">✎</button><button type="button" class="cp-del" data-del="${i}" aria-label="Delete ${esc(t.n)}">×</button></div>`).join('') : '<div class="cp-msg">No templates yet. Write a post or mail, then save it here.</div>'}`
         + `<button type="button" class="cp-chk" data-save="1">Save this post as a template</button>`
         + `<div class="cp-two"><button type="button" data-exp="1"${templates.length ? '' : ' disabled'}>Share code</button><button type="button" data-imp="1">Add from code</button></div></div>`;
       place();
@@ -550,11 +550,26 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     list();
     document.body.appendChild(pick); place();
     pick.addEventListener('mousedown', (e) => { if (!e.target.closest('input, textarea, label')) e.preventDefault(); });
-    pick.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.cp-name, .cp-subj')) { e.preventDefault(); pick.querySelector('[data-dosave]').click(); } });
+    pick.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      if (e.target.matches('.cp-name, .cp-subj')) { e.preventDefault(); pick.querySelector('[data-dosave]').click(); }
+      else if (e.target.matches('.cp-rn')) { e.preventDefault(); pick.querySelector('[data-rnok]').click(); }
+    });
     pick.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       if (b.dataset.t) { const t = templates[+b.dataset.t]; if (t) { useTemplate(ed, t); closePicker(); } }
       else if (b.dataset.del) { if (b.dataset.sure) { templates.splice(+b.dataset.del, 1); saveT(); list(); } else { b.dataset.sure = '1'; b.textContent = 'Delete?'; } }
+      else if (b.dataset.ren) {   // rename in place
+        const i = +b.dataset.ren, row = b.parentElement;
+        row.innerHTML = `<input type="text" class="cp-rn" maxlength="60" value="${esc(templates[i].n)}" aria-label="New name"><button type="button" class="cp-fix" data-rnok="${i}">Save</button>`;
+        const inp = row.querySelector('input'); inp.focus(); inp.select();
+      }
+      else if (b.dataset.rnok) {
+        const i = +b.dataset.rnok, n = (pick.querySelector('.cp-rn').value || '').trim();
+        const t = templates[i];
+        if (n && t) { templates = templates.filter((x) => x === t || x.n !== n); t.n = n; }   // a same-named template is replaced
+        saveT(); list();
+      }
       else if (b.dataset.save) saveForm();
       else if (b.dataset.dosave) {
         const n = (pick.querySelector('.cp-name').value || '').trim() || 'Template ' + (templates.length + 1), sj = pick.querySelector('.cp-subj');
