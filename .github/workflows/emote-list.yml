@@ -1,0 +1,25 @@
+name: Emote list
+# Keeps a copy of emoji.gg's public emote list in this repo, as a backup for when emoji.gg can't be reached.
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and trim the list
+        run: |
+          curl -fsSL -A "Comms-Plus emote list (github.com/Eaglewing91/comms-plus)" https://emoji.gg/api/ -o raw.json
+          jq -r '.[] | select((.category|tostring) != "9") | select(.image|test("^https://[^\\s\"<>]+\\.(png|gif|webp|jpe?g)$"; "i")) | [(.image|sub("^https://cdn3\\.emoji\\.gg/emojis/"; "")), (.category|tostring), ((.title // .slug // "")|gsub("[\\t\\n]"; " "))] | @tsv' raw.json > emotes.tsv
+          rm raw.json
+          test "$(wc -l < emotes.tsv)" -gt 1000
+      - name: Commit if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add emotes.tsv
+          git diff --cached --quiet || git commit -m "Update emote list" && git push
