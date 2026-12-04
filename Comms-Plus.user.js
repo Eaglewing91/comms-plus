@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.10.3
+// @version      0.11.0
 // @description  emoji.gg emotes, ready-made blocks and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -98,7 +98,14 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     .cp-pal{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
     .cp-blk .cp-pal button{height:22px;padding:0;border:1px solid #3f3f46;border-radius:4px}
     .cp-blk .cp-pal button:hover{outline:2px solid #fff}
-    .cp-fields input,.cp-fields select{margin:0;box-sizing:border-box;width:100%;min-width:0}
+    .cp-fields input,.cp-fields select,.cp-fields textarea{margin:0;box-sizing:border-box;width:100%;min-width:0}
+    .cp-fields label.full{grid-column:1/-1}
+    .cp-fields textarea{padding:5px 7px;border:1px solid #3f3f46;border-radius:6px;background:#0f0f11;color:#f4f4f5;font:12px Arial,Helvetica,sans-serif;resize:vertical}
+    .cp-pv table{font-size:12px}.cp-empty{color:#71717a;text-align:center;padding:10px 0;font-size:12px}
+    .cp-acts{display:flex;gap:6px}.cp-acts .cp-fix{flex:1;margin:0}.cp-blk .cp-sv{border:1px solid #3f3f46;text-align:center}
+    .cp-saverow{display:flex;gap:6px}.cp-saverow[hidden]{display:none}.cp-saverow input{flex:1;margin:0;padding:6px 8px;border:1px solid #3f3f46;border-radius:6px;background:#0f0f11;color:#f4f4f5}.cp-saverow .cp-fix{margin:0;padding:6px 14px}
+    .cp-sec{padding:6px 10px 2px;color:#71717a;font-size:11px;text-transform:uppercase;letter-spacing:1px;border-top:1px solid #27272a;margin-top:4px}
+    .cp-mine{display:flex}.cp-mine button:first-child{flex:1}.cp-blk .cp-del{color:#71717a;padding:7px 10px}.cp-blk .cp-del[data-sure]{color:#fca5a5}
     .cp-fields input[type=range]{margin:6px 0 0}`;
   (document.head || document.documentElement).appendChild(style);
 
@@ -255,10 +262,18 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
         ['dir', 'Direction', 'select', '135deg', [['135deg', 'Diagonal'], ['90deg', 'Left to right'], ['180deg', 'Top to bottom']]], ['tc', 'Title colour', 'color', '#ffffff'], ['sc', 'Subtitle colour', 'color', '#ffd98a']],
       presets: [['Sunset', { c1: '#1d2b53', c2: '#5b2a86', c3: '#b8326b' }], ['Ocean', { c1: '#0f2027', c2: '#203a43', c3: '#2c5364' }], ['Toxic', { c1: '#0b3d0b', c2: '#16a34a', c3: '#a3e635' }], ['Gold', { c1: '#3a2a05', c2: '#b8860b', c3: '#ffd700' }]],
       make: (v) => `<div style="background:linear-gradient(${['135deg', '90deg', '180deg'].includes(v.dir) ? v.dir : '135deg'}, ${HEX(v.c1, '#1d2b53')}, ${HEX(v.c2, '#5b2a86')}, ${HEX(v.c3, '#b8326b')});border-radius:10px;padding:18px;text-align:center;"><div style="font-size:22px;font-weight:bold;color:${HEX(v.tc, '#ffffff')};letter-spacing:2px;">${T(v.title)}</div>${v.sub ? `<span style="color:${HEX(v.sc, '#ffd98a')};">${T(v.sub)}</span>` : ''}</div>` },
+    { name: 'Heading',
+      fields: [['text', 'Text', 'text', 'Section title'], ['up', 'Style', 'select', 'up', [['up', 'CAPITALS'], ['as', 'As typed']]], ['ac', 'Bar colour', 'color', '#b8326b'], ['tx', 'Text colour', 'color', '#ffd98a']],
+      presets: [],
+      make: (v) => `<div style="border-left:5px solid ${HEX(v.ac, '#b8326b')};padding:4px 10px;margin:14px 0 8px;"><span style="font-size:18px;font-weight:bold;color:${HEX(v.tx, '#ffd98a')};letter-spacing:1px;${v.up === 'up' ? 'text-transform:uppercase;' : ''}">${T(v.text)}</span></div>` },
     { name: 'Callout box',
       fields: [['label', 'Label', 'text', 'TIP:'], ['msg', 'Message', 'text', 'Your message here.'], ['ac', 'Accent', 'color', '#6bdc8a'], ['bg', 'Background', 'color', '#1d2a1f'], ['tx', 'Text colour', 'color', '#d8f5df']],
       presets: [['Tip', { label: 'TIP:', ac: '#6bdc8a', bg: '#1d2a1f', tx: '#d8f5df' }], ['Info', { label: 'INFO:', ac: '#5fd4e0', bg: '#16242f', tx: '#d6f3f7' }], ['Warning', { label: 'WARNING:', ac: '#ffb454', bg: '#2d2414', tx: '#fbe7c6' }], ['Danger', { label: 'DANGER:', ac: '#ff7b7b', bg: '#2d1717', tx: '#fde2e2' }]],
       make: (v) => `<div style="background:${HEX(v.bg, '#1d2a1f')};border:1px solid ${HEX(v.ac, '#6bdc8a')};border-radius:8px;padding:10px 14px;color:${HEX(v.tx, '#d8f5df')};">${v.label ? `<span style="font-weight:bold;color:${HEX(v.ac, '#6bdc8a')};">${T(v.label)}</span> ` : ''}${T(v.msg)}</div>` },
+    { name: 'Quote box',
+      fields: [['q', 'Quote', 'area', 'Something worth quoting.'], ['who', 'Who said it', 'text', ''], ['ac', 'Accent', 'color', '#5fd4e0'], ['bg', 'Background', 'color', '#171c2a'], ['tx', 'Text colour', 'color', '#d8dde8']],
+      presets: [],
+      make: (v) => `<div style="border-left:4px solid ${HEX(v.ac, '#5fd4e0')};background:${HEX(v.bg, '#171c2a')};border-radius:0 8px 8px 0;padding:10px 14px;color:${HEX(v.tx, '#d8dde8')};"><span style="font-style:italic;">“${T(v.q)}”</span>${v.who ? `<div style="color:${HEX(v.ac, '#5fd4e0')};font-size:12px;padding-top:4px;">— ${T(v.who)}</div>` : ''}</div>` },
     { name: 'Badges',
       fields: [['b1', 'Badge 1', 'text', 'Recruiting'], ['k1', 'Colour 1', 'color', '#5b2a86'], ['b2', 'Badge 2', 'text', 'Ranked War'], ['k2', 'Colour 2', 'color', '#b8326b'], ['b3', 'Badge 3', 'text', ''], ['k3', 'Colour 3', 'color', '#16a34a'], ['b4', 'Badge 4', 'text', ''], ['k4', 'Colour 4', 'color', '#b45309'], ['tx', 'Text colour', 'color', '#ffffff']],
       presets: [],
@@ -267,12 +282,50 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
       fields: [['n', 'Boxes', 'select', '2', [['2', 'Two'], ['3', 'Three']]], ['t1', 'Box 1', 'text', 'Left'], ['t2', 'Box 2', 'text', 'Right'], ['t3', 'Box 3', 'text', 'Third'], ['bg', 'Box colour', 'color', '#222a40'], ['tx', 'Text colour', 'color', '#d8dde8']],
       presets: [],
       make: (v) => { const n = v.n === '3' ? 3 : 2, w = n === 3 ? 33 : 50; return `<div style="display:flex;gap:10px;justify-content:center;align-items:center;">${[1, 2, 3].slice(0, n).map((i) => `<div style="background:${HEX(v.bg, '#222a40')};color:${HEX(v.tx, '#d8dde8')};border-radius:8px;padding:10px;width:${w}%;">${T(v['t' + i])}</div>`).join('')}</div>`; } },
+    { name: 'Table',
+      fields: [['rows', 'Rows: one per line, cells split with |. The first line is the header.', 'area', 'Name | Hits | Respect\nPlayer one | 120 | 3,400\nPlayer two | 95 | 2,800'],
+        ['hb', 'Header colour', 'color', '#5b2a86'], ['ht', 'Header text', 'color', '#ffffff'], ['cb', 'Cell colour', 'color', '#171c2a'], ['ct', 'Cell text', 'color', '#d8dde8'], ['bd', 'Lines', 'color', '#2b3452']],
+      presets: [],
+      make: (v) => {
+        const rows = String(v.rows || '').split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 40).map((l) => l.split('|').map((c) => c.trim()).slice(0, 8));
+        if (!rows.length) return '';
+        const n = rows[0].length, cell = (tag, bg, tx) => (c) => `<${tag} style="border:1px solid ${HEX(v.bd, '#2b3452')};padding:6px 8px;background:${HEX(bg, '#171c2a')};color:${HEX(tx, '#d8dde8')};text-align:left;">${T(c)}</${tag}>`;
+        const pad = (r) => r.concat(Array(Math.max(0, n - r.length)).fill('')).slice(0, n);
+        return `<table style="border-collapse:collapse;width:100%;"><tr>${pad(rows[0]).map(cell('th', v.hb, v.ht)).join('')}</tr>${rows.slice(1).map((r) => `<tr>${pad(r).map(cell('td', v.cb, v.ct)).join('')}</tr>`).join('')}</table>`;
+      } },
+    { name: 'Divider',
+      fields: [['c1', 'Colour 1', 'color', '#5b2a86'], ['c2', 'Colour 2', 'color', '#b8326b'], ['h', 'Thickness', 'select', '3', [['2', 'Thin'], ['3', 'Medium'], ['6', 'Thick']]]],
+      presets: [],
+      make: (v) => { const h = ['2', '3', '6'].includes(v.h) ? v.h : '3'; return `<div style="height:${h}px;line-height:${h}px;font-size:1px;background:linear-gradient(90deg, ${HEX(v.c1, '#5b2a86')}, ${HEX(v.c2, '#b8326b')});border-radius:3px;margin:14px 0;">&nbsp;</div>`; } },
+    { name: 'Picture with caption',
+      fields: [['url', 'Picture link (https)', 'url', ''], ['cap', 'Caption', 'text', ''], ['w', 'Size', 'select', 'full', [['full', 'Full width'], ['400', 'Medium'], ['250', 'Small']]], ['cc', 'Caption colour', 'color', '#9aa3b8']],
+      presets: [],
+      make: (v) => { const u = String(v.url || '').trim(); if (!/^https:\/\/[^\s"'<>]+$/i.test(u)) return ''; return `<div style="text-align:center;margin:10px 0;"><img src="${esc(u)}" alt="${T(v.cap)}"${v.w === 'full' ? '' : ` width="${v.w === '250' ? 250 : 400}"`} style="max-width:100%;border-radius:8px;">${v.cap ? `<div style="color:${HEX(v.cc, '#9aa3b8')};font-size:12px;">${T(v.cap)}</div>` : ''}</div>`; },
+      empty: 'Paste a picture link' },
+    { name: 'Video or music',
+      fields: [['url', 'YouTube or SoundCloud link', 'url', '']],
+      presets: [],
+      make: (v) => { const m = media(v.url); return m ? `<div style="text-align:center;"><iframe src="${esc(m.src)}" width="560" height="${m.h}" frameborder="0"></iframe></div>` : ''; },
+      pv: (v) => { const m = media(v.url); return m ? `<div style="padding:18px;border-radius:8px;background:#000;color:#fff;text-align:center;">▶ ${m.kind} player ready</div>` : ''; },
+      empty: 'Paste a YouTube or SoundCloud link' },
     { name: 'Spoiler',
       fields: [['btn', 'Button text', 'text', 'Click to reveal'], ['bc', 'Button colour', 'color', '#ffd98a'], ['body', 'Hidden text', 'text', 'Hidden content goes here.']],
       presets: [],
       make: (v) => `<details><summary><span style="color:${HEX(v.bc, '#ffd98a')};font-weight:bold;">${T(v.btn)}</span></summary><p>${T(v.body)}</p></details>` },
   ];
   const PAL = ['#ffffff', '#d8dde8', '#9aa3b8', '#2b3452', '#10131c', '#000000', '#fca5a5', '#ff7b7b', '#dc2626', '#991b1b', '#2a0606', '#f97316', '#ffb454', '#ffd98a', '#ffd700', '#b8860b', '#a3e635', '#6bdc8a', '#16a34a', '#0b3d0b', '#5fd4e0', '#2c5364', '#1d2b53', '#93c5fd', '#2563eb', '#c4b5fd', '#5b2a86', '#f0abfc', '#b8326b', '#db2777'];
+  // YouTube and SoundCloud are the only players Torn keeps (handbook section 5).
+  function media(u) {
+    u = String(u || '').trim(); let m;
+    if ((m = u.match(/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{11})/i))) {
+      const t = u.match(/[?&](?:t|start)=(\d+)s?(?:&|$)/);
+      return { kind: 'YouTube', src: `https://www.youtube.com/embed/${m[1]}${t ? `?start=${t[1]}` : ''}`, h: 315 };
+    }
+    if (/^https:\/\/(?:www\.|m\.)?soundcloud\.com\/[\w-]+\/[\w-]+/i.test(u)) return { kind: 'SoundCloud', src: `https://w.soundcloud.com/player/?url=${encodeURIComponent(u.split(/[?#]/)[0].replace('://m.', '://'))}&color=%23ff5500&auto_play=false&show_comments=false`, h: 166 };
+    return null;
+  }
+  // Blocks you save yourself (My blocks), kept on this device.
+  let myBlocks = GM_getValue('myblocks', []);
   // Your last settings for each block are remembered.
   const blkSaved = GM_getValue('blocks', {});
   function putHTML(ed, html) {
@@ -336,22 +389,26 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     };
     const show = () => {
       cur = null; pick.classList.remove('wide');
-      pick.innerHTML = `<div class="cp-list">${BLOCKS.map((B, i) => `<button type="button" data-b="${i}">${esc(B.name)}</button>`).join('')}<button type="button" class="cp-chk" data-c="1">Check post</button></div>`;
+      pick.innerHTML = `<div class="cp-list">${BLOCKS.map((B, i) => `<button type="button" data-b="${i}">${esc(B.name)}</button>`).join('')}`
+        + (myBlocks.length ? `<div class="cp-sec">My blocks</div>${myBlocks.map((m, i) => `<div class="cp-mine"><button type="button" data-m="${i}">${esc(m.n)}</button><button type="button" class="cp-del" data-del="${i}" aria-label="Delete ${esc(m.n)}">×</button></div>`).join('')}` : '')
+        + `<button type="button" class="cp-chk" data-c="1">Check post</button></div>`;
       place();
     };
-    const preview = () => { const pv = pick.querySelector('.cp-pv'); if (pv) pv.innerHTML = BLOCKS[cur].make(vals); };
+    const preview = () => { const pv = pick.querySelector('.cp-pv'); if (!pv || cur == null) return; const B = BLOCKS[cur]; pv.innerHTML = (B.pv || B.make)(vals) || `<div class="cp-empty">${esc(B.empty || 'Fill in the boxes')}</div>`; };
     const form = (i) => {
       cur = i; const B = BLOCKS[i]; pick.classList.add('wide');
       vals = {}; for (const f of B.fields) vals[f[0]] = f[3]; Object.assign(vals, blkSaved[B.name] || {});
       const ctl = ([k, , type, , opts]) => type === 'select' ? `<select data-k="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}"${vals[k] === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
         : type === 'color' ? `<span class="cp-col"><i style="background:${HEX(vals[k], '#000000')}"></i><input type="text" data-k="${k}" data-col="1" value="${esc(vals[k])}" maxlength="7" spellcheck="false"></span>`
-        : `<input type="text" data-k="${k}" value="${esc(vals[k])}" maxlength="300">`;
+        : type === 'area' ? `<textarea data-k="${k}" rows="4" maxlength="4000">${esc(vals[k])}</textarea>`
+        : `<input type="text" data-k="${k}" value="${esc(vals[k])}" maxlength="${type === 'url' ? 1000 : 300}"${type === 'url' ? ' inputmode="url" spellcheck="false"' : ''}>`;
       pick.innerHTML = `<div class="cp-form"><div class="cp-head"><button type="button" data-back="1" aria-label="Back">‹</button><b>${esc(B.name)}</b></div>`
         + `<div class="cp-pv"></div>`
         + (B.presets.length ? `<div class="cp-pre">${B.presets.map(([n], j) => `<button type="button" data-p="${j}">${esc(n)}</button>`).join('')}</div>` : '')
         + (B.fields.some((f) => f[2] === 'color') ? `<div class="cp-pal">${PAL.map((c) => `<button type="button" data-sw="${c}" style="background:${c}" title="${c}"></button>`).join('')}</div>` : '')
-        + `<div class="cp-fields">${B.fields.map((f) => `<label><span>${esc(f[1])}</span>${ctl(f)}</label>`).join('')}</div>`
-        + `<button type="button" class="cp-fix" data-ins="1">Insert</button></div>`;
+        + `<div class="cp-fields">${B.fields.map((f) => `<label${f[2] === 'area' || f[2] === 'url' ? ' class="full"' : ''}><span>${esc(f[1])}</span>${ctl(f)}</label>`).join('')}</div>`
+        + `<div class="cp-acts"><button type="button" class="cp-fix" data-ins="1">Insert</button><button type="button" class="cp-sv" data-save="1">Save to My blocks</button></div>`
+        + `<div class="cp-saverow" hidden><input type="text" class="cp-name" maxlength="40" placeholder="Name" aria-label="Name"><button type="button" class="cp-fix" data-dosave="1">Save</button></div></div>`;
       preview(); place();
       setCol(pick.querySelector('[data-col]'));
     };
@@ -367,7 +424,8 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
     show();
     document.body.appendChild(pick); place();
     // Buttons don't take focus (keeps your place in the post); the form's own boxes do.
-    pick.addEventListener('mousedown', (e) => { if (!e.target.closest('input, select, label') || e.target.matches('.cp-col i')) e.preventDefault(); });
+    pick.addEventListener('mousedown', (e) => { if (!e.target.closest('input, select, textarea, label') || e.target.matches('.cp-col i')) e.preventDefault(); });
+    pick.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.classList.contains('cp-name')) { e.preventDefault(); pick.querySelector('[data-dosave]').click(); } });
     pick.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k && vals) { if (e.target.dataset.col) setVal(e.target, e.target.value.trim()); else { vals[k] = e.target.value; preview(); } } });
     pick.addEventListener('focusin', (e) => { if (e.target.dataset && e.target.dataset.col) setCol(e.target); });
     pick.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k && vals) { vals[k] = e.target.value; preview(); } });
@@ -377,7 +435,17 @@ const DATA = {"every":{"Smileys & Emotion":"😀\tgrinning smile happy face\n�
       if (b.dataset.b) form(+b.dataset.b);
       else if (b.dataset.sw) { if (colEl) setVal(colEl, b.dataset.sw); }
       else if (b.dataset.p) { Object.assign(vals, BLOCKS[cur].presets[+b.dataset.p][1]); for (const [k, v] of Object.entries(vals)) { const el = pick.querySelector(`[data-k="${k}"]`); if (el) { if (el.dataset.col) setVal(el, v); else el.value = v; } } preview(); }
-      else if (b.dataset.ins) { const B = BLOCKS[cur]; blkSaved[B.name] = vals; GM_setValue('blocks', blkSaved); putBlock(ed, B.make(vals) + '<p>&nbsp;</p>'); closePicker(); }
+      else if (b.dataset.ins) { const B = BLOCKS[cur], html = B.make(vals); if (!html) return; blkSaved[B.name] = vals; GM_setValue('blocks', blkSaved); putBlock(ed, html + '<p>&nbsp;</p>'); closePicker(); }
+      else if (b.dataset.save) { if (!BLOCKS[cur].make(vals)) return; const row = pick.querySelector('.cp-saverow'); row.hidden = false; row.querySelector('input').focus(); place(); }
+      else if (b.dataset.dosave) {
+        const B = BLOCKS[cur], html = B.make(vals), n = (pick.querySelector('.cp-name').value || '').trim() || B.name; if (!html) return;
+        blkSaved[B.name] = vals; GM_setValue('blocks', blkSaved);
+        myBlocks = myBlocks.filter((m) => m.n !== n).concat([{ n, html }]).slice(-30); GM_setValue('myblocks', myBlocks); show();
+      }
+      else if (b.dataset.m) { const m = myBlocks[+b.dataset.m]; if (m) { putBlock(ed, m.html + '<p>&nbsp;</p>'); closePicker(); } }
+      else if (b.dataset.del) {   // two taps to delete, so a slip doesn't lose it
+        if (b.dataset.sure) { myBlocks.splice(+b.dataset.del, 1); GM_setValue('myblocks', myBlocks); show(); } else { b.dataset.sure = '1'; b.textContent = 'Delete?'; }
+      }
       else if (b.dataset.c) report();
       else if (b.dataset.f) { checkPost(ed).forEach((x) => x.fix && x.fix()); ed.dispatchEvent(new Event('input', { bubbles: true })); report(); }
       else if (b.dataset.back) show();
