@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Comms-Plus
 // @namespace    eaglewing.torn.commsplus
-// @version      0.9.0
+// @version      0.10.0
 // @description  emoji.gg emotes, ready-made blocks and a pre-post check for the Torn forum and mail, and an emoji picker for every chat.
 // @updateURL    https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
 // @downloadURL  https://raw.githubusercontent.com/Eaglewing91/comms-plus/main/Comms-Plus.user.js
@@ -81,7 +81,19 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
     .cp-blk .cp-chk{margin-top:4px;border-top:1px solid #27272a;border-radius:0 0 6px 6px;color:#fca5a5;font-weight:700}
     .cp-blk .cp-fix{background:#7f1d1d;color:#fff;text-align:center;font-weight:700;margin-top:4px}
     .cp-blk .cp-msg{padding:6px 10px;color:#d4d4d8;font-size:12px;line-height:1.4}
-    .cp-blk .cp-msg b{color:#fca5a5}`;
+    .cp-blk .cp-msg b{color:#fca5a5}
+    .cp-blk.wide{width:min(380px,calc(100vw - 16px));max-height:min(600px,calc(100vh - 16px));overflow-y:auto}
+    .cp-form{display:flex;flex-direction:column;gap:8px}
+    .cp-head{display:flex;align-items:center;gap:6px}.cp-head button{padding:2px 9px;font-size:16px}
+    .cp-pv{padding:8px;border:1px dashed #3f3f46;border-radius:8px;background:#10131c;color:#d8dde8;font:14px/1.5 Arial,Helvetica,sans-serif;overflow:hidden}
+    .cp-pv p{margin:0}.cp-pv details summary{cursor:pointer}
+    .cp-pre{display:flex;flex-wrap:wrap;gap:4px}.cp-blk .cp-pre button{padding:3px 10px;border:1px solid #3f3f46;border-radius:10px;font-size:12px}
+    .cp-fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+    .cp-fields label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#a1a1aa}
+    .cp-fields input[type=text],.cp-fields select{margin:0;padding:5px 7px;border:1px solid #3f3f46;border-radius:6px;background:#0f0f11;color:#f4f4f5;font:12px Arial,Helvetica,sans-serif}
+    .cp-fields input[type=color]{width:100%;height:28px;padding:0 2px;border:1px solid #3f3f46;border-radius:6px;background:#0f0f11;cursor:pointer}
+    .cp-fields input,.cp-fields select{margin:0;box-sizing:border-box;width:100%;min-width:0}
+    .cp-fields input[type=range]{margin:6px 0 0}`;
   (document.head || document.documentElement).appendChild(style);
 
   /* ============ Chat: an emoji button in every chat window ============ */
@@ -228,14 +240,38 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
   }
   /* ============ Blocks and Check (forum and mail editors) ============ */
   // Ready-made blocks that use only the HTML Torn keeps (from zachwozn's Torn HTML Handbook).
+  // Each block: its fields (with defaults), colour presets, and the HTML it makes. Only HTML Torn keeps; colours are hex.
+  const HEX = (c, d) => (/^#[0-9a-f]{6}$/i.test(c || '') ? c : d);
+  const T = (v) => esc(v || '');
   const BLOCKS = [
-    ['Callout box', '<div style="background:#1d2a1f;border:1px solid #6bdc8a;border-radius:8px;padding:10px 14px;color:#d8f5df;"><span style="font-weight:bold;color:#6bdc8a;">TIP:</span> Your message here.</div><p>&nbsp;</p>'],
-    ['Gradient banner', '<div style="background:linear-gradient(135deg, #1d2b53, #5b2a86, #b8326b);border-radius:10px;padding:18px;text-align:center;"><div style="font-size:22px;font-weight:bold;color:#ffffff;letter-spacing:2px;">YOUR TITLE</div><span style="color:#ffd98a;">subtitle</span></div><p>&nbsp;</p>'],
-    ['Badges', '<p><span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#5b2a86;color:#ffffff;font-size:12px;">Badge</span> <span style="display:inline-block;padding:2px 10px;border-radius:12px;background:#b8326b;color:#ffffff;font-size:12px;">Badge</span></p>'],
-    ['Side-by-side boxes', '<div style="display:flex;gap:10px;justify-content:center;align-items:center;"><div style="background:#222a40;border-radius:8px;padding:10px;width:50%;">Left</div><div style="background:#222a40;border-radius:8px;padding:10px;width:50%;">Right</div></div><p>&nbsp;</p>'],
-    ['Spoiler', '<details><summary><span style="color:#ffd98a;font-weight:bold;">Click to reveal</span></summary><p>Hidden content goes here.</p></details><p>&nbsp;</p>'],
-    ['Progress bar', '<div style="background:#2b3452;border-radius:8px;overflow:hidden;height:14px;"><div style="background:linear-gradient(90deg, #6bdc8a, #5fd4e0);width:65%;height:14px;">&nbsp;</div></div><p>&nbsp;</p>'],
+    { name: 'Gradient banner',
+      fields: [['title', 'Title', 'text', 'YOUR TITLE'], ['sub', 'Subtitle', 'text', 'subtitle'], ['c1', 'Colour 1', 'color', '#1d2b53'], ['c2', 'Colour 2', 'color', '#5b2a86'], ['c3', 'Colour 3', 'color', '#b8326b'],
+        ['dir', 'Direction', 'select', '135deg', [['135deg', 'Diagonal'], ['90deg', 'Left to right'], ['180deg', 'Top to bottom']]], ['tc', 'Title colour', 'color', '#ffffff'], ['sc', 'Subtitle colour', 'color', '#ffd98a']],
+      presets: [['39th', { c1: '#2a0606', c2: '#991b1b', c3: '#f97316' }], ['Sunset', { c1: '#1d2b53', c2: '#5b2a86', c3: '#b8326b' }], ['Ocean', { c1: '#0f2027', c2: '#203a43', c3: '#2c5364' }], ['Toxic', { c1: '#0b3d0b', c2: '#16a34a', c3: '#a3e635' }], ['Gold', { c1: '#3a2a05', c2: '#b8860b', c3: '#ffd700' }]],
+      make: (v) => `<div style="background:linear-gradient(${['135deg', '90deg', '180deg'].includes(v.dir) ? v.dir : '135deg'}, ${HEX(v.c1, '#1d2b53')}, ${HEX(v.c2, '#5b2a86')}, ${HEX(v.c3, '#b8326b')});border-radius:10px;padding:18px;text-align:center;"><div style="font-size:22px;font-weight:bold;color:${HEX(v.tc, '#ffffff')};letter-spacing:2px;">${T(v.title)}</div>${v.sub ? `<span style="color:${HEX(v.sc, '#ffd98a')};">${T(v.sub)}</span>` : ''}</div>` },
+    { name: 'Callout box',
+      fields: [['label', 'Label', 'text', 'TIP:'], ['msg', 'Message', 'text', 'Your message here.'], ['ac', 'Accent', 'color', '#6bdc8a'], ['bg', 'Background', 'color', '#1d2a1f'], ['tx', 'Text colour', 'color', '#d8f5df']],
+      presets: [['Tip', { label: 'TIP:', ac: '#6bdc8a', bg: '#1d2a1f', tx: '#d8f5df' }], ['Info', { label: 'INFO:', ac: '#5fd4e0', bg: '#16242f', tx: '#d6f3f7' }], ['Warning', { label: 'WARNING:', ac: '#ffb454', bg: '#2d2414', tx: '#fbe7c6' }], ['Danger', { label: 'DANGER:', ac: '#ff7b7b', bg: '#2d1717', tx: '#fde2e2' }]],
+      make: (v) => `<div style="background:${HEX(v.bg, '#1d2a1f')};border:1px solid ${HEX(v.ac, '#6bdc8a')};border-radius:8px;padding:10px 14px;color:${HEX(v.tx, '#d8f5df')};">${v.label ? `<span style="font-weight:bold;color:${HEX(v.ac, '#6bdc8a')};">${T(v.label)}</span> ` : ''}${T(v.msg)}</div>` },
+    { name: 'Badges',
+      fields: [['b1', 'Badge 1', 'text', 'Recruiting'], ['k1', 'Colour 1', 'color', '#5b2a86'], ['b2', 'Badge 2', 'text', 'Ranked War'], ['k2', 'Colour 2', 'color', '#b8326b'], ['b3', 'Badge 3', 'text', ''], ['k3', 'Colour 3', 'color', '#16a34a'], ['b4', 'Badge 4', 'text', ''], ['k4', 'Colour 4', 'color', '#b45309'], ['tx', 'Text colour', 'color', '#ffffff']],
+      presets: [],
+      make: (v) => `<p>${[1, 2, 3, 4].filter((i) => v['b' + i]).map((i) => `<span style="display:inline-block;padding:2px 10px;border-radius:12px;background:${HEX(v['k' + i], '#5b2a86')};color:${HEX(v.tx, '#ffffff')};font-size:12px;">${T(v['b' + i])}</span>`).join(' ')}</p>` },
+    { name: 'Progress bar',
+      fields: [['pct', 'Filled %', 'range', '65'], ['label', 'Label', 'text', ''], ['c1', 'Bar start', 'color', '#6bdc8a'], ['c2', 'Bar end', 'color', '#5fd4e0'], ['tr', 'Track', 'color', '#2b3452'], ['lc', 'Label colour', 'color', '#d8dde8']],
+      presets: [['Green', { c1: '#6bdc8a', c2: '#5fd4e0' }], ['Red', { c1: '#991b1b', c2: '#f97316' }], ['Gold', { c1: '#b8860b', c2: '#ffd700' }], ['Purple', { c1: '#5b2a86', c2: '#b8326b' }]],
+      make: (v) => { const n = Math.max(0, Math.min(100, Math.round(+v.pct || 0))); return `${v.label ? `<div style="color:${HEX(v.lc, '#d8dde8')};font-size:12px;">${T(v.label)} Â· ${n}%</div>` : ''}<div style="background:${HEX(v.tr, '#2b3452')};border-radius:8px;overflow:hidden;height:14px;"><div style="background:linear-gradient(90deg, ${HEX(v.c1, '#6bdc8a')}, ${HEX(v.c2, '#5fd4e0')});width:${n}%;height:14px;">&nbsp;</div></div>`; } },
+    { name: 'Side-by-side boxes',
+      fields: [['n', 'Boxes', 'select', '2', [['2', 'Two'], ['3', 'Three']]], ['t1', 'Box 1', 'text', 'Left'], ['t2', 'Box 2', 'text', 'Right'], ['t3', 'Box 3', 'text', 'Third'], ['bg', 'Box colour', 'color', '#222a40'], ['tx', 'Text colour', 'color', '#d8dde8']],
+      presets: [],
+      make: (v) => { const n = v.n === '3' ? 3 : 2, w = n === 3 ? 33 : 50; return `<div style="display:flex;gap:10px;justify-content:center;align-items:center;">${[1, 2, 3].slice(0, n).map((i) => `<div style="background:${HEX(v.bg, '#222a40')};color:${HEX(v.tx, '#d8dde8')};border-radius:8px;padding:10px;width:${w}%;">${T(v['t' + i])}</div>`).join('')}</div>`; } },
+    { name: 'Spoiler',
+      fields: [['btn', 'Button text', 'text', 'Click to reveal'], ['bc', 'Button colour', 'color', '#ffd98a'], ['body', 'Hidden text', 'text', 'Hidden content goes here.']],
+      presets: [],
+      make: (v) => `<details><summary><span style="color:${HEX(v.bc, '#ffd98a')};font-weight:bold;">${T(v.btn)}</span></summary><p>${T(v.body)}</p></details>` },
   ];
+  // Your last settings for each block are remembered.
+  const blkSaved = GM_getValue('blocks', {});
   function putHTML(ed, html) {
     if (!ed || !ed.isConnected) return;
     ed.focus();
@@ -289,22 +325,47 @@ const DATA = {"every":{"Smileys & Emotion":"ðŸ˜€\tgrinning smile happy face\nðŸ˜
   function openBlocks(anchor, ed) {
     closePicker();
     pick = document.createElement('div'); pick.className = 'cp-pick cp-blk'; pick.setAttribute('role', 'dialog'); pick.setAttribute('aria-label', 'Blocks');
+    let cur = null, vals = null;
+    const place = () => {
+      const r = anchor.getBoundingClientRect(), w = pick.offsetWidth, h = pick.offsetHeight;
+      pick.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
+      pick.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.max(8, Math.min(window.innerHeight - h - 8, r.bottom + 6))) + 'px';
+    };
     const show = () => {
-      pick.innerHTML = `<div class="cp-list">${BLOCKS.map(([n], i) => `<button type="button" data-b="${i}">${esc(n)}</button>`).join('')}<button type="button" class="cp-chk" data-c="1">Check post</button></div>`;
+      cur = null; pick.classList.remove('wide');
+      pick.innerHTML = `<div class="cp-list">${BLOCKS.map((B, i) => `<button type="button" data-b="${i}">${esc(B.name)}</button>`).join('')}<button type="button" class="cp-chk" data-c="1">Check post</button></div>`;
+      place();
+    };
+    const preview = () => { const pv = pick.querySelector('.cp-pv'); if (pv) pv.innerHTML = BLOCKS[cur].make(vals); };
+    const form = (i) => {
+      cur = i; const B = BLOCKS[i]; pick.classList.add('wide');
+      vals = {}; for (const f of B.fields) vals[f[0]] = f[3]; Object.assign(vals, blkSaved[B.name] || {});
+      const ctl = ([k, , type, , opts]) => type === 'select' ? `<select data-k="${k}">${opts.map(([v, n]) => `<option value="${esc(v)}"${vals[k] === v ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`
+        : type === 'range' ? `<input type="range" min="0" max="100" data-k="${k}" value="${esc(vals[k])}">`
+        : `<input type="${type}" data-k="${k}" value="${esc(vals[k])}"${type === 'text' ? ' maxlength="300"' : ''}>`;
+      pick.innerHTML = `<div class="cp-form"><div class="cp-head"><button type="button" data-back="1" aria-label="Back">â€¹</button><b>${esc(B.name)}</b></div>`
+        + `<div class="cp-pv"></div>`
+        + (B.presets.length ? `<div class="cp-pre">${B.presets.map(([n], j) => `<button type="button" data-p="${j}">${esc(n)}</button>`).join('')}</div>` : '')
+        + `<div class="cp-fields">${B.fields.map((f) => `<label><span>${esc(f[1])}</span>${ctl(f)}</label>`).join('')}</div>`
+        + `<button type="button" class="cp-fix" data-ins="1">Insert</button></div>`;
+      preview(); place();
     };
     const report = () => {
       const P = checkPost(ed), fixable = P.filter((x) => x.fix).length;
       pick.innerHTML = `<div class="cp-list">${P.length ? P.map((x) => `<div class="cp-msg"><b>${esc(x.what)}</b>: ${esc(x.why)}</div>`).join('') : '<div class="cp-msg">All good. Nothing Torn will remove.</div>'}${fixable ? `<button type="button" class="cp-fix" data-f="1">Fix ${fixable}</button>` : ''}<button type="button" data-back="1">Back</button></div>`;
+      place();
     };
     show();
-    document.body.appendChild(pick);
-    const r = anchor.getBoundingClientRect(), w = pick.offsetWidth, h = pick.offsetHeight;
-    pick.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left)) + 'px';
-    pick.style.top = (r.top - h - 6 > 8 ? r.top - h - 6 : Math.min(window.innerHeight - h - 8, r.bottom + 6)) + 'px';
-    pick.addEventListener('mousedown', (e) => e.preventDefault());
+    document.body.appendChild(pick); place();
+    // Buttons don't take focus (keeps your place in the post); the form's own boxes do.
+    pick.addEventListener('mousedown', (e) => { if (!e.target.closest('input, select, label')) e.preventDefault(); });
+    pick.addEventListener('input', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k && vals) { vals[k] = e.target.value; preview(); } });
+    pick.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.k; if (k && vals) { vals[k] = e.target.value; preview(); } });
     pick.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.b) { putBlock(ed, BLOCKS[+b.dataset.b][1]); closePicker(); }
+      if (b.dataset.b) form(+b.dataset.b);
+      else if (b.dataset.p) { Object.assign(vals, BLOCKS[cur].presets[+b.dataset.p][1]); for (const [k, v] of Object.entries(vals)) { const el = pick.querySelector(`[data-k="${k}"]`); if (el) el.value = v; } preview(); }
+      else if (b.dataset.ins) { const B = BLOCKS[cur]; blkSaved[B.name] = vals; GM_setValue('blocks', blkSaved); putBlock(ed, B.make(vals) + '<p>&nbsp;</p>'); closePicker(); }
       else if (b.dataset.c) report();
       else if (b.dataset.f) { checkPost(ed).forEach((x) => x.fix && x.fix()); ed.dispatchEvent(new Event('input', { bubbles: true })); report(); }
       else if (b.dataset.back) show();
